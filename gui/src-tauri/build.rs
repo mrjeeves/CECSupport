@@ -677,9 +677,6 @@ fn release_platform_name(triple: &str) -> Result<&'static str, String> {
     })
 }
 
-/// Download + extract `<base>-<platform>.{tar.gz,zip}` for `tag`, returning the
-/// path to the extracted binary. Shells out to `curl` + `tar` / `Expand-Archive`
-/// so the build needs no extra crates.
 /// Run a staging subprocess with a hard deadline, killing it on overrun.
 /// Everything build.rs shells out to must be bounded — an unbounded child
 /// hangs the whole build at the final crate with no output.
@@ -772,6 +769,7 @@ fn verify_archive_sha256(sc: &Sidecar, archive: &Path, url: &str) -> Result<(), 
     Ok(())
 }
 
+/// Download and verify the pinned release archive before extracting its binary.
 fn download_release_asset(sc: &Sidecar, tag: &str, staging: &Path) -> Result<PathBuf, String> {
     let triple = target_triple();
     let windows = triple.contains("windows");
@@ -848,23 +846,13 @@ fn download_release_asset(sc: &Sidecar, tag: &str, staging: &Path) -> Result<Pat
     }
 
     if windows {
-        let out = run_bounded(
-            Command::new("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command"])
-                .arg(format!(
-                    "Expand-Archive -Force -Path '{}' -DestinationPath '{}'",
-                    archive.display(),
-                    staging.display()
-                )),
-            "Expand-Archive",
-            60,
-        )?;
-        if !out.status.success() {
-            return Err(format!(
-                "Expand-Archive failed: {}",
-                String::from_utf8_lossy(&out.stderr)
-            ));
-        }
+        // Windows PowerShell can exit successfully after an extraction error.
+        // Read the checksum-verified ZIP directly and propagate any error.
+        let file =
+            fs::File::open(&archive).map_err(|e| format!("open {}: {e}", archive.display()))?;
+        zip::ZipArchive::new(file)
+            .and_then(|mut zip| zip.extract(staging))
+            .map_err(|e| format!("extract {}: {e}", archive.display()))?;
     } else {
         let out = run_bounded(
             Command::new("tar")
