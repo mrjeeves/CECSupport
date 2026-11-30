@@ -6,14 +6,15 @@ things, like AnyDesk, but over a private peer-to-peer mesh with **no central
 server** holding a directory or the session, and with access the customer
 grants and can revoke at any time.
 
-This repo is the **customer-facing client**, with Windows releases and a Linux
-build pipeline being prepared alongside AllMyStuff. The remote-control
+This repo is the **customer-facing client** for Windows and Linux. Get the
+desktop installers and Linux terminal commands on the
+[CEC Support download page](https://support.cec.direct/#download). The remote-control
 engine, the technician's app, and the shared CEC crates live in
 [AllMyStuff](https://github.com/mrjeeves/AllMyStuff); the peer-to-peer substrate
 is [MyOwnMesh](https://github.com/mrjeeves/MyOwnMesh). See
 [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/`](docs/) for the full picture.
-Linux build targets, release order, and the runtime checks required before
-advertising support are in [`docs/LINUX-SUPPORT.md`](docs/LINUX-SUPPORT.md).
+Linux build targets, release order, and desktop runtime checks are in
+[`docs/LINUX-SUPPORT.md`](docs/LINUX-SUPPORT.md).
 
 ## What the customer sees
 
