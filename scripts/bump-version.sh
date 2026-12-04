@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bump the CEC Support version everywhere it's pinned, in one atomic edit.
+# Bump the CEC Support manifests and refresh their lockfiles.
 # Argument is the new version, e.g. `./scripts/bump-version.sh 0.2.0`.
 #
 # Edits:
@@ -14,10 +14,8 @@
 #   - Cargo.lock                    refreshed by `cargo update` to track it
 #   - gui/src-tauri/Cargo.toml      [package].version (the `cec-support` binary —
 #                                   a separate, excluded workspace)
-#   - gui/src-tauri/Cargo.lock      cec-support [[package]] version; the release
-#                                   recipe then runs sync-pinned-locks.sh so its
-#                                   AllMyStuff graph resolves from the published
-#                                   `.allmystuff-rev` tag too
+#   - gui/src-tauri/Cargo.lock      refreshed by sync-pinned-locks.sh to resolve
+#                                   the app, its local crates, and its AMS pin
 #   - gui/package.json              "version"
 #
 # The GUI lives in its own Cargo workspace (so `cargo build --workspace` at the
@@ -47,7 +45,6 @@ fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORKSPACE_TOML="$ROOT/Cargo.toml"
 GUI_TAURI_TOML="$ROOT/gui/src-tauri/Cargo.toml"
-GUI_TAURI_LOCK="$ROOT/gui/src-tauri/Cargo.lock"
 GUI_PACKAGE_JSON="$ROOT/gui/package.json"
 
 if [ ! -f "$WORKSPACE_TOML" ]; then
@@ -76,14 +73,14 @@ if n != 1:
     print(f"error: could not find [workspace.package].version in {path}", file=sys.stderr)
     sys.exit(1)
 
-with open(path, "w", encoding="utf-8") as f:
+with open(path, "w", encoding="utf-8", newline="\n") as f:
     f.write(content)
 print(f"bumped {path} -> {version}")
 PY
 
 # Refresh Cargo.lock so it tracks the new version.
 cd "$ROOT"
-cargo update --workspace --quiet || true
+cargo update --workspace --quiet
 
 # --- GUI sub-workspace (the `cec-support` Tauri binary) -----------------
 
@@ -107,32 +104,9 @@ if n != 1:
     print(f"error: could not find [package].version in {path}", file=sys.stderr)
     sys.exit(1)
 
-with open(path, "w", encoding="utf-8") as f:
+with open(path, "w", encoding="utf-8", newline="\n") as f:
     f.write(new_content)
 print(f"bumped {path} -> {version}")
-PY
-fi
-
-if [ -f "$GUI_TAURI_LOCK" ]; then
-    # gui/src-tauri/Cargo.lock — bump the [[package]] entry named "cec-support".
-    python3 - "$GUI_TAURI_LOCK" "$VERSION" <<'PY'
-import re
-import sys
-
-path, version = sys.argv[1], sys.argv[2]
-with open(path, "r", encoding="utf-8") as f:
-    content = f.read()
-
-pattern = re.compile(
-    r'(name\s*=\s*"cec-support"\s*\nversion\s*=\s*")[^"]*(")',
-)
-new_content, n = pattern.subn(rf'\g<1>{version}\g<2>', content, count=1)
-if n != 1:
-    print(f"warning: could not find cec-support in {path} (skipping)", file=sys.stderr)
-else:
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(new_content)
-    print(f"bumped {path} -> {version}")
 PY
 fi
 
@@ -149,4 +123,5 @@ if [ -f "$GUI_PACKAGE_JSON" ]; then
     ' "$GUI_PACKAGE_JSON" "$VERSION"
 fi
 
+bash "$ROOT/scripts/sync-pinned-locks.sh"
 echo "ok"

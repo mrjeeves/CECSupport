@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Resolve the Tauri dependency graph from the suite pins and prove the lock
-# agrees.  AllMyStuff is both a Rust git dependency and a bundled sidecar, so a
-# forward pin cannot be locked until that upstream tag exists.  That is fine
-# while preparing a PR; `just release` runs this script and now fails loudly
-# instead of silently releasing the previous locked AllMyStuff graph.
+# Resolve the Tauri dependency graph from the suite pins and local manifests.
+# AllMyStuff's tag must exist before Cargo can resolve the GUI workspace.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,19 +28,12 @@ for package in allmystuff-node allmystuff-cec-protocol allmystuff-cec-consent; d
     || fail "$MANIFEST does not pin $package to .allmystuff-rev ($AMS_PIN)"
 done
 
-lock_matches_pin() {
-  [[ -f "$LOCK" ]] || return 1
-  grep -q 'source = "git+https://github.com/mrjeeves/AllMyStuff?tag=' "$LOCK" \
-    && ! grep 'source = "git+https://github.com/mrjeeves/AllMyStuff?tag=' "$LOCK" \
-      | grep -Fvq "?tag=${AMS_PIN}#"
-}
-
-if [[ "$MODE" == "sync" ]] && ! lock_matches_pin; then
-  # Resolve from the current manifest without first loading package IDs from
-  # the old source: that tag may have been removed after a cancelled release.
-  # --workspace keeps compatible dependency locks while adopting the new git
-  # source. It still fails if the forward-pinned release tag is unpublished.
+# Always resolve local path dependencies too. Their workspace versions change
+# on a CECSupport release even when the AllMyStuff pin stays the same.
+if [[ "$MODE" == "sync" ]]; then
   cargo update --manifest-path "$MANIFEST" --workspace
+else
+  cargo update --manifest-path "$MANIFEST" --workspace --locked
 fi
 
 [[ -f "$LOCK" ]] || fail "$LOCK is missing"

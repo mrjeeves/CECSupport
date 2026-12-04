@@ -217,7 +217,6 @@ pin-locks:
 [doc("Cut a release: bump versions, commit, push, tag (triggers the build+publish workflow).")]
 release VERSION:
     @./scripts/bump-version.sh {{VERSION}}
-    @bash ./scripts/sync-pinned-locks.sh
     @if ! git diff --quiet Cargo.toml Cargo.lock gui/src-tauri/Cargo.toml gui/src-tauri/Cargo.lock gui/package.json; then \
         git add Cargo.toml Cargo.lock crates/*/Cargo.toml gui/src-tauri/Cargo.toml gui/src-tauri/Cargo.lock gui/package.json; \
         git commit -m "chore(release): {{VERSION}}"; \
