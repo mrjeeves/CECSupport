@@ -872,7 +872,7 @@ dependencies = [
 
 [[package]]
 name = "cec-support"
-version = "0.2.64"
+version = "0.2.65"
 dependencies = [
  "allmystuff-cec-consent",
  "allmystuff-cec-protocol",
