@@ -14,6 +14,7 @@
   // is set), which reads/sets the KVM's own Wi-Fi over that same tunnel.
   import { store } from "../store.svelte";
   import { openKvmStore } from "../tauri";
+  import { watchKvmHelp } from "../watch-kvm-help";
   import KvmWifiModal from "./KvmWifiModal.svelte";
 
   const kvms = $derived(store.cecKvms);
@@ -59,7 +60,7 @@
     </p>
   {:else}
     {#each kvms as k (k.node)}
-      <div class="item">
+      <div class="item" use:watchKvmHelp={k.mine && k.hasWeb ? k.node : undefined}>
         {#if !k.mine && k.claimable}
           <!-- Available to set up. -->
           <div class="row">
