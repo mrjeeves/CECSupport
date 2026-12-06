@@ -56,6 +56,7 @@ import {
   serviceUninstall,
   sessionSnapshot,
   siteMap,
+  siteMappings,
   kvmApiCall,
   openKvmConsole,
   hostWifiScan,
@@ -202,11 +203,7 @@ const REFRESH_MIN_SPIN_MS = 550;
  *  annoyance, and a cheap local snapshot is a fine price for not asking. */
 const DISCOVERY_INTERVAL_SEARCHING_MS = 10_000;
 
-/** …and once one is on the card. The question that needed answering has been
- *  answered; this is only keeping it honest — a KVM unplugged, a claim landing
- *  — so it can be far cheaper. It's also the expensive cadence: a pass with a
- *  KVM on the card re-reads each attached device's hand-raise over the site
- *  tunnel, whereas a searching pass has nothing to ask and stays local. */
+/** Once a KVM is on the card, check the local node less often for changes. */
 const DISCOVERY_INTERVAL_FOUND_MS = 60_000;
 
 
@@ -339,10 +336,7 @@ class CecStore {
 
   /** The node's live mesh snapshot for the KVM & Claiming card — peers
    *  presence has found (with their claim/KVM adverts) plus our own node id
-   *  (`me`). Null until the node answers; the card hides while empty. Refreshed
-   *  on demand (bring-up, app refocus, the card's Refresh, and after a
-   *  claim/attach), never on a steady poll — a claimable KVM is rare and the
-   *  front door shouldn't hammer the node. */
+   *  (`me`). Discovery reads this from the local node. */
   snapshot = $state<SessionSnapshot | null>(null);
   /** The set of peers the node can currently reach — canonical ids that read
    *  live (status active/shelved) on some network within the last
@@ -369,6 +363,7 @@ class CecStore {
   /** Each attached KVM's number, pending requests and access status. */
   private helpRevision = new Map<string, number>();
   private helpReading = new Set<string>();
+  private helpMapAttempts = new Map<string, number>();
   kvmHelp = $state<Record<string, KvmHelpStatus>>({});
   /** Nodes with an approval decision in flight. */
   helpBusy = $state<Record<string, boolean>>({});
@@ -711,8 +706,7 @@ class CecStore {
    *
    *  A self-rescheduling timeout rather than setInterval, for two reasons: the
    *  interval has to be re-decided after every pass (the whole point), and a
-   *  fixed interval would stack passes on top of each other whenever one ran
-   *  long — which the settled cadence can, since it talks to the device.
+   *  fixed interval would stack passes on top of each other if the node stalled.
    *
    *  Silent by construction: `refreshKvms`, never `refreshKvmsVisibly`. The
    *  header control spins because a person pressed it. A spinner going off by
@@ -1194,8 +1188,6 @@ class CecStore {
     return s.scheme === "http" || s.scheme === "https";
   }
 
-  /** Pull a fresh mesh snapshot (the KVM card's whole data source). On-demand
-   *  only — see `snapshot`. */
   /** True while a discovery pass is running — drives the header Refresh's
    *  spin. Held for at least {@link REFRESH_MIN_SPIN_MS} so the control always
    *  reads as having done something: a snapshot usually returns in a few
@@ -1212,6 +1204,9 @@ class CecStore {
     const started = Date.now();
     try {
       await this.refreshKvms();
+      await Promise.all(this.cecKvms
+        .filter((kvm) => kvm.mine && kvm.hasWeb)
+        .map((kvm) => this.loadKvmHelp(kvm.node, false)));
     } finally {
       const held = Date.now() - started;
       if (held < REFRESH_MIN_SPIN_MS) {
@@ -1229,16 +1224,15 @@ class CecStore {
     const snap = await sessionSnapshot();
     if (snap) this.snapshot = snap;
     await this.refreshReachable();
-    // Pick up approvals and window refreshes made at the device or in its web UI.
-    await this.refreshKvmHelp();
-  }
-
-  /** Re-read the support status of every owned KVM. Runs
-   *  off the same discovery pass as the card, and stays quiet on failure. */
-  private async refreshKvmHelp(): Promise<void> {
-    await Promise.all(
-      this.cecKvms.filter((k) => k.mine && k.hasWeb).map((k) => this.loadKvmHelp(k.node)),
-    );
+    if (snap?.ready && this.reachable) {
+      const owned = new Set(this.cecKvms.filter((k) => k.mine && k.hasWeb).map((k) => canonicalTech(k.node)));
+      for (const key of this.helpMapAttempts.keys()) {
+        if (owned.has(key)) continue;
+        this.helpMapAttempts.delete(key);
+        this.helpRevision.set(key, (this.helpRevision.get(key) ?? 0) + 1);
+        delete this.kvmHelp[key];
+      }
+    }
   }
 
   /** Recompute which peers the node can reach across every network it's on —
@@ -1547,7 +1541,7 @@ class CecStore {
   /** Read a KVM's support status. Quiet on failure — this is ambient status
    *  the card simply omits when unavailable, not something the customer asked
    *  for, so a toast would be noise. */
-  async loadKvmHelp(node: string): Promise<void> {
+  async loadKvmHelp(node: string, background = true): Promise<void> {
     if (this.demo) {
       this.kvmHelp = {
         ...this.kvmHelp,
@@ -1566,8 +1560,8 @@ class CecStore {
     this.helpReading.add(key);
     const version = this.helpRevision.get(key) ?? 0;
     try {
-      const port = await this.kvmConsolePort(node);
-      const { rsp } = port ? await this.kvmApi<KvmHelpStatus>(port, "/api/mesh/help") : { rsp: null };
+      const port = await this.kvmConsolePort(node, background);
+      const { rsp } = port ? await this.kvmApi<KvmHelpStatus>(port, "/api/mesh/help", { background }) : { rsp: null };
       if ((this.helpRevision.get(key) ?? 0) !== version) return;
       if (!rsp || rsp.code !== 0 || !rsp.data) {
         delete this.kvmHelp[key];
@@ -1752,11 +1746,25 @@ class CecStore {
 
   /** Resolve the KVM console tunnel port for `node` — the same map Update
    *  performs. Null when the KVM advertises no web UI or the map fails. */
-  private async kvmConsolePort(node: string): Promise<number | null> {
+  private async kvmConsolePort(node: string, background = false): Promise<number | null> {
     const peer = (this.snapshot?.peers ?? []).find((p) => this.sameNode(p.node, node));
     const site = peer ? this.kvmWebSite(peer) : undefined;
     if (!peer || !site) return null;
-    const m = await siteMap(peer.node, site.port);
+    const key = canonicalTech(peer.node);
+    if (background) {
+      // Ask the local node which port still belongs to this appliance. Only
+      // the first passive read on a connection may offer a missing route.
+      const mappings = await siteMappings();
+      if (!mappings) return null;
+      const existing = mappings.find((m) => this.sameNode(m.node, node) && m.port === site.port);
+      if (existing) {
+        this.helpMapAttempts.set(key, site.port);
+        return existing.active ? existing.localPort : null;
+      }
+      if (this.helpMapAttempts.get(key) === site.port) return null;
+    }
+    this.helpMapAttempts.set(key, site.port);
+    const m = await siteMap(peer.node, site.port, !background);
     return m ? m.localPort : null;
   }
 
@@ -1777,7 +1785,7 @@ class CecStore {
   private async kvmApi<T>(
     port: number,
     path: string,
-    init?: { method?: string; body?: unknown; timeoutMs?: number },
+    init?: { method?: string; body?: unknown; timeoutMs?: number; background?: boolean },
   ): Promise<KvmApiOutcome<T>> {
     let out: KvmApiCallResult;
     try {

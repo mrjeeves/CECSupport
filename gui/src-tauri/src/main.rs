@@ -65,9 +65,7 @@ const ALLMYSTUFF_PIN: Option<&str> = option_env!("ALLMYSTUFF_PIN");
 struct AppState {
     node: Arc<NodeClient>,
     node_child: Mutex<Option<NodeChild>>,
-    /// Serialises repair of a stale KVM site mapping. Both the background KVM
-    /// refresh and a user action can discover the same dead tunnel at once;
-    /// only one of them should tear it down while the other waits and retries.
+    /// Serialises user-initiated repairs of a stale KVM site mapping.
     kvm_tunnel_repair: tokio::sync::Mutex<()>,
     /// Opt-in "keep running in the background": when set, closing the window
     /// hides to the tray instead of quitting. Off by default — close quits.
@@ -1295,21 +1293,38 @@ fn host_wifi_scan() -> Value {
     serde_json::to_value(cec_support_wifi::scan()).unwrap_or(Value::Null)
 }
 
-/// Map a peer's exposed site (here, a KVM's own web UI) to a local port,
-/// returning `{ localPort }`. The reboot flow maps the KVM's console then
-/// POSTs its NanoKVM GPIO endpoint at `http://localhost:<localPort>` over the
-/// tunnel (auth is bypassed on the mesh path).
+/// Inspect current loopback ports without contacting the appliances.
 #[tauri::command]
-async fn site_map(state: State<'_, AppState>, node: String, port: u16) -> Result<Value, String> {
-    map_kvm_site(&state.node, &node, port).await
+async fn site_mappings(state: State<'_, AppState>) -> Result<Value, String> {
+    state
+        .node
+        .request("site_mappings", json!({}))
+        .await
+        .map_err(|e| e.to_string())
 }
 
-async fn map_kvm_site(node: &NodeClient, peer: &str, port: u16) -> Result<Value, String> {
+/// Map a KVM's exposed console and return its loopback port.
+#[tauri::command]
+async fn site_map(
+    state: State<'_, AppState>,
+    node: String,
+    port: u16,
+    user_initiated: Option<bool>,
+) -> Result<Value, String> {
+    map_kvm_site(&state.node, &node, port, user_initiated.unwrap_or(true)).await
+}
+
+async fn map_kvm_site(
+    node: &NodeClient,
+    peer: &str,
+    port: u16,
+    user_initiated: bool,
+) -> Result<Value, String> {
     // CEC opens this tunnel for KVM controls. The shared node should only
     // persist it if the user explicitly saved it in AllMyStuff.
     node.request(
         "site_map",
-        json!({ "node": peer, "port": port, "remember": false }),
+        json!({ "node": peer, "port": port, "remember": false, "userInitiated": user_initiated }),
     )
     .await
     .map_err(|e| e.to_string())
@@ -1351,6 +1366,7 @@ async fn kvm_api(
     method: Option<String>,
     body: Option<Value>,
     timeout_ms: Option<u64>,
+    background: Option<bool>,
 ) -> Result<Value, String> {
     // Keep this addressed at the loopback tunnel and nowhere else. A path that
     // doesn't start with '/' can move the host entirely — "@example.com/x"
@@ -1379,7 +1395,7 @@ async fn kvm_api(
     // reply was lost, so never replay POST/DELETE. GET is safe to heal and
     // retry. HTTP errors are real device replies and likewise do not imply a
     // dead tunnel; only a transport-level failure takes this path.
-    if !should_repair_kvm_tunnel(&verb, &first) {
+    if !should_repair_kvm_tunnel(&verb, &first, background.unwrap_or(false)) {
         return Ok(first);
     }
 
@@ -1480,8 +1496,8 @@ fn kvm_transport_failed(out: &Value) -> bool {
     out.get("error").is_some_and(|error| !error.is_null())
 }
 
-fn should_repair_kvm_tunnel(verb: &str, out: &Value) -> bool {
-    verb == "GET" && kvm_transport_failed(out)
+fn should_repair_kvm_tunnel(verb: &str, out: &Value, background: bool) -> bool {
+    !background && verb == "GET" && kvm_transport_failed(out)
 }
 
 /// Find the shared node mapping behind `local_port`, tear down that one route,
@@ -1506,7 +1522,7 @@ async fn remap_site_for_local_port(
     )
     .await
     .map_err(|e| e.to_string())?;
-    let mapped = map_kvm_site(node, &peer, host_port).await?;
+    let mapped = map_kvm_site(node, &peer, host_port, true).await?;
     let repaired_port = mapped
         .get("localPort")
         .and_then(Value::as_u64)
@@ -2689,6 +2705,7 @@ fn run_gui() -> ExitCode {
             kvm_attach,
             host_wifi_scan,
             site_map,
+            site_mappings,
             kvm_api,
             open_kvm_console,
             fleet_kick,
@@ -3775,10 +3792,15 @@ mod tests {
         });
         let device_error = json!({ "status": 503, "body": null, "error": null });
 
-        assert!(should_repair_kvm_tunnel("GET", &transport_failure));
-        assert!(!should_repair_kvm_tunnel("POST", &transport_failure));
-        assert!(!should_repair_kvm_tunnel("DELETE", &transport_failure));
-        assert!(!should_repair_kvm_tunnel("GET", &device_error));
+        assert!(should_repair_kvm_tunnel("GET", &transport_failure, false));
+        assert!(!should_repair_kvm_tunnel("GET", &transport_failure, true));
+        assert!(!should_repair_kvm_tunnel("POST", &transport_failure, false));
+        assert!(!should_repair_kvm_tunnel(
+            "DELETE",
+            &transport_failure,
+            false
+        ));
+        assert!(!should_repair_kvm_tunnel("GET", &device_error, false));
     }
 
     #[tokio::test]

@@ -450,8 +450,13 @@ export async function hostWifiScan(): Promise<HostWifi> {
 export function siteMap(
   node: string,
   port: number,
+  userInitiated = true,
 ): Promise<{ localPort: number } | null> {
-  return tryInvoke<{ localPort: number }>("site_map", { node, port });
+  return tryInvoke<{ localPort: number }>("site_map", { node, port, userInitiated });
+}
+
+export function siteMappings() {
+  return tryInvoke<Array<{ node: string; port: number; localPort: number; active: boolean }>>("site_mappings");
 }
 
 /** One call to a KVM's own web API over the mapped tunnel, performed in Rust.
@@ -473,7 +478,7 @@ export function siteMap(
 export async function kvmApiCall(
   port: number,
   path: string,
-  opts?: { method?: string; body?: unknown; timeoutMs?: number },
+  opts?: { method?: string; body?: unknown; timeoutMs?: number; background?: boolean },
 ): Promise<KvmApiCallResult> {
   if (!isTauri()) throw new Error("not available in the browser preview");
   return rawInvoke<KvmApiCallResult>("kvm_api", {
@@ -482,6 +487,7 @@ export async function kvmApiCall(
     method: opts?.method,
     body: opts?.body,
     timeoutMs: opts?.timeoutMs,
+    background: opts?.background,
   });
 }
 
