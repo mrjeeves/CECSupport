@@ -284,14 +284,15 @@ export interface CecKvm {
   node: string;
   /** Friendly label to show. */
   label: string;
+  /** Live mesh reachability, or null until discovery can check it. */
+  online: boolean | null;
   /** Still offering itself for adoption (show the Claim option). */
   claimable: boolean;
   /** We own it (owner == this node). */
   mine: boolean;
-  /** It's bound to this computer (kvm.attached_to == this node). */
-  attachedHere: boolean;
-  /** Ours, not yet attached here, and the customer hasn't answered the
-   *  "is it on this computer?" prompt — so the card shows that prompt. */
+  /** The computer this KVM reports controlling. Null until it has a binding. */
+  assignedHost: { local: boolean; label: string } | null;
+  /** We own the unassigned KVM and the customer hasn't dismissed the prompt. */
   promptAttach: boolean;
   /** It advertises a web UI, so Update / Wi-Fi (both over the tunnel) are
    *  reachable. */

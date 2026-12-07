@@ -1143,25 +1143,34 @@ class CecStore {
   get cecKvms(): CecKvm[] {
     const me = this.localId;
     const out: CecKvm[] = [];
-    for (const p of this.snapshot?.peers ?? []) {
+    const peers = this.snapshot?.peers ?? [];
+    for (const p of peers) {
       if (!(p.features ?? []).includes(FEATURE_KVM)) continue;
       if (this.sameNode(p.node, me)) continue; // never ourselves
       // Drop KVMs the node can no longer reach (offline). Presence remembers a
       // KVM's last advert; `reachable` is the live cross-check. Unknown (null)
       // = fail open, don't filter.
-      if (this.reachable && !this.reachable.has(canonicalTech(p.node))) continue;
+      const online = this.reachable?.has(canonicalTech(p.node)) ?? null;
+      if (online === false) continue;
       const mine = this.sameNode(p.owner ?? null, me);
       const ownedByOther = !!p.owner && !mine;
       // Offering itself for adoption (and not already someone else's), or ours.
       if (!mine && !(p.claimable && !ownedByOther)) continue;
-      const attachedHere = this.sameNode(p.kvm?.attached_to ?? null, me);
+      const hostId = p.kvm?.attached_to?.trim();
+      let assignedHost: CecKvm["assignedHost"] = null;
+      if (hostId) {
+        const local = this.sameNode(hostId, me);
+        const host = local ? undefined : peers.find((peer) => this.sameNode(peer.node, hostId));
+        assignedHost = { local, label: local ? "this computer" : host?.label || host?.hostname || "another computer" };
+      }
       out.push({
         node: p.node,
         label: p.label || "KVM",
+        online,
         claimable: !!p.claimable,
         mine,
-        attachedHere,
-        promptAttach: mine && !attachedHere && !this.attachAsked[canonicalTech(p.node)],
+        assignedHost,
+        promptAttach: mine && !assignedHost && !this.attachAsked[canonicalTech(p.node)],
         hasWeb: !!this.kvmWebSite(p),
       });
     }
@@ -1341,6 +1350,8 @@ class CecStore {
    *  attached here". The KVM confirms by re-advertising its binding. */
   async attachKvmHere(node: string): Promise<void> {
     if (this.busy) return;
+    const kvm = this.cecKvms.find((k) => this.sameNode(k.node, node));
+    if (!kvm?.mine || kvm.assignedHost) return;
     if (this.demo) {
       this.demoPatchKvm(node, (p) => {
         p.kvm = { ...(p.kvm ?? {}), attached_to: this.snapshot?.me ?? "me" };
