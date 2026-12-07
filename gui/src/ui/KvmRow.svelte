@@ -35,6 +35,9 @@
   <span class="dot" class:online={kvm.online} role="img" aria-label={kvm.online ? "Online" : "Connection status unknown"} title={kvm.online ? "Online" : "Connection status unknown"}></span>
   <span class="who">
     <span class="name">{kvm.label}</span>
+    {#if compact && kvm.moveFrom && !expanded}
+      <span class="number">Plugged into this computer</span>
+    {/if}
     {#if help?.enabled}
       <span class="number">Support number <strong>{formatSupportId(help.supportId || "") || "Starting…"}</strong></span>
     {/if}

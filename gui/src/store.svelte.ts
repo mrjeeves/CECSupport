@@ -39,6 +39,8 @@ import {
   claimNode,
   fleetKick,
   kvmAttach,
+  kvmUsbReassignments,
+  kvmUsbReassignHere,
   machineSpecs,
   cecOnline,
   cecStatus,
@@ -358,6 +360,8 @@ class CecStore {
    *  for, keyed by canonical node id — so the "is it attached here?" prompt
    *  doesn't keep nagging. Session-local (clears on restart). */
   private attachAsked = $state<Record<string, boolean>>({});
+  private usbMatches = $state.raw<Awaited<ReturnType<typeof kvmUsbReassignments>>>(null);
+  private kvmRefresh = 0;
 
   // ---- KVM support requests and access ---------------------------------
   /** Each attached KVM's number, pending requests and access status. */
@@ -1154,9 +1158,15 @@ class CecStore {
       if (online === false) continue;
       const mine = this.sameNode(p.owner ?? null, me);
       const ownedByOther = !!p.owner && !mine;
-      // Offering itself for adoption (and not already someone else's), or ours.
-      if (!mine && !(p.claimable && !ownedByOther)) continue;
       const hostId = p.kvm?.attached_to?.trim();
+      const match = hostId && p.kvm?.usb_id && !this.sameNode(hostId, me)
+        && this.usbMatches?.some((candidate) =>
+          this.sameNode(candidate.node, p.node) && this.sameNode(candidate.previous_host, hostId));
+      const moveFrom = match && !this.attachAsked[this.kvmAttachKey(p.node, hostId)]
+        ? hostId
+        : undefined;
+      // Show a peer-owned KVM here only while its USB match needs attention.
+      if (!mine && !(p.claimable && !ownedByOther) && !moveFrom) continue;
       let assignedHost: CecKvm["assignedHost"] = p.kvm ? null : undefined;
       if (hostId) {
         const local = this.sameNode(hostId, me);
@@ -1171,6 +1181,7 @@ class CecStore {
         mine,
         assignedHost,
         promptAttach: mine && assignedHost === null && !this.attachAsked[canonicalTech(p.node)],
+        moveFrom,
         hasWeb: !!this.kvmWebSite(p),
       });
     }
@@ -1230,9 +1241,19 @@ class CecStore {
 
   async refreshKvms(): Promise<void> {
     if (this.demo) return;
+    const generation = ++this.kvmRefresh;
     const snap = await sessionSnapshot();
+    if (generation !== this.kvmRefresh) return;
     if (snap) this.snapshot = snap;
-    await this.refreshReachable();
+    const [matches] = await Promise.all([
+      snap?.ready && snap.peers?.some((peer) => peer.kvm?.usb_id && peer.kvm.attached_to
+        && !this.sameNode(peer.kvm.attached_to, snap.me))
+        ? kvmUsbReassignments()
+        : null,
+      this.refreshReachable(),
+    ]);
+    if (generation !== this.kvmRefresh) return;
+    this.usbMatches = matches;
     if (snap?.ready && this.reachable) {
       const owned = new Set(this.cecKvms.filter((k) => k.mine && k.hasWeb).map((k) => canonicalTech(k.node)));
       for (const key of this.helpMapAttempts.keys()) {
@@ -1351,7 +1372,7 @@ class CecStore {
   async attachKvmHere(node: string): Promise<void> {
     if (this.busy) return;
     const kvm = this.cecKvms.find((k) => this.sameNode(k.node, node));
-    if (!kvm?.mine || kvm.assignedHost !== null) return;
+    if (!kvm || (!kvm.moveFrom && (!kvm.mine || kvm.assignedHost !== null))) return;
     if (this.demo) {
       this.demoPatchKvm(node, (p) => {
         p.kvm = { ...(p.kvm ?? {}), attached_to: this.snapshot?.me ?? "me" };
@@ -1367,12 +1388,14 @@ class CecStore {
     }
     this.busy = true;
     try {
-      await kvmAttach(node, me);
-      this.attachAsked = { ...this.attachAsked, [canonicalTech(node)]: true };
-      this.notify("Linked the KVM to this computer.");
+      if (kvm.moveFrom) await kvmUsbReassignHere(node, kvm.moveFrom);
+      else await kvmAttach(node, me);
+      this.attachAsked = { ...this.attachAsked, [this.kvmAttachKey(node, kvm.moveFrom)]: true };
+      this.notify(kvm.moveFrom ? "Moving the KVM to this computer…" : "Linked the KVM to this computer.");
       void this.refreshKvmsSoon();
     } catch (e) {
       this.notify(`Couldn't link the KVM: ${errMsg(e)}`);
+      if (kvm.moveFrom) void this.refreshKvms();
     } finally {
       this.busy = false;
     }
@@ -1381,7 +1404,12 @@ class CecStore {
   /** The customer answered "not this computer" — stop asking (until they claim
    *  another or restart). */
   dismissAttachPrompt(node: string): void {
-    this.attachAsked = { ...this.attachAsked, [canonicalTech(node)]: true };
+    const moveFrom = this.cecKvms.find((kvm) => this.sameNode(kvm.node, node))?.moveFrom;
+    this.attachAsked = { ...this.attachAsked, [this.kvmAttachKey(node, moveFrom)]: true };
+  }
+
+  private kvmAttachKey(node: string, previousHost?: string): string {
+    return previousHost ? `${canonicalTech(node)}:${canonicalTech(previousHost)}` : canonicalTech(node);
   }
 
   /** Update this KVM's firmware, then restart it.

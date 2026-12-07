@@ -62,6 +62,60 @@ test("the claim card offers a local link only for an owned KVM without an assign
   assert.doesNotMatch(render(Card).body, /Is this KVM plugged into/);
 });
 
+test("only a USB-confirmed move offers reassignment, and the node rechecks on click", async (t) => {
+  const { default: Card } = await server.ssrLoadModule("/src/ui/KvmClaimCard.svelte");
+  const { render } = await server.ssrLoadModule("svelte/server");
+  const initial = { snapshot: store.snapshot, reachable: store.reachable, usbMatches: store.usbMatches };
+  t.after(() => Object.assign(store, initial));
+  const oldHost = { node: "oldpc-ABCDE", label: "Old PC" };
+  const kvm = {
+    node: "movekvm-ABCDE",
+    owner: "amshost-ABCDE",
+    features: ["kvm"],
+    kvm: { attached_to: oldHost.node, usb_id: "b31e0f18f6d822bfafdedc063bdf0e5a73f6c47d2f3419965f1dea342a173fe2" },
+  };
+  let matches = [];
+  let failCheck = true;
+  const invoke = window.__TAURI_INTERNALS__.invoke = t.mock.fn(async (cmd, args) => {
+    switch (cmd) {
+      case "session_snapshot": return { ready: true, me: "newpc-ABCDE", peers: [kvm, oldHost] };
+      case "mesh_networks": return null;
+      case "kvm_usb_reassignments": return matches;
+      case "kvm_usb_reassign_here":
+        assert.deepEqual(args, { node: kvm.node, previousHost: oldHost.node });
+        if (failCheck) throw new Error("The KVM was unplugged");
+        return null;
+      default: throw new Error(cmd);
+    }
+  });
+  const card = () => render(Card).body;
+  await store.refreshKvms();
+  assert.doesNotMatch(card(), /Move it here/);
+
+  matches = [{ node: "different-kvm", previous_host: oldHost.node }];
+  await store.refreshKvms();
+  assert.doesNotMatch(card(), /Move it here/);
+  matches = [{ node: kvm.node, previous_host: "different-host" }];
+  await store.refreshKvms();
+  assert.doesNotMatch(card(), /Move it here/);
+
+  matches = [{ node: kvm.node, previous_host: oldHost.node }];
+  await store.refreshKvms();
+  assert.match(card(), /Linked to Old PC.*plugged into/);
+  assert.match(card(), /Move it here/);
+  assert.doesNotMatch(card(), /Claim this KVM|Unclaim/);
+  await store.attachKvmHere(kvm.node);
+  assert.equal(invoke.mock.calls.filter(({ arguments: [cmd] }) => cmd === "kvm_attach").length, 0);
+  assert.equal(invoke.mock.calls.filter(({ arguments: [cmd] }) => cmd === "kvm_usb_reassign_here").length, 1);
+
+  failCheck = false;
+  matches = [];
+  await store.refreshKvms();
+  assert.doesNotMatch(card(), /Move it here/);
+  await store.attachKvmHere(kvm.node);
+  assert.equal(invoke.mock.calls.filter(({ arguments: [cmd] }) => cmd === "kvm_usb_reassign_here").length, 1);
+});
+
 test("multiple KVM rows expose support numbers and open details only for waiting requests", async (t) => {
   const { default: Card } = await server.ssrLoadModule("/src/ui/KvmClaimCard.svelte");
   const { render } = await server.ssrLoadModule("svelte/server");

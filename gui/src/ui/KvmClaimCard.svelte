@@ -63,6 +63,16 @@
               Claim this KVM
             </button>
           </div>
+        {:else if k.moveFrom}
+          <div class="sub">Linked to {k.assignedHost?.label}. This KVM is plugged into <strong>this computer</strong>.</div>
+          <div class="actions">
+            <button class="btn primary" disabled={store.busy} onclick={() => store.attachKvmHere(k.node)}>
+              Move it here
+            </button>
+            <button class="btn ghost" disabled={store.busy} onclick={() => store.dismissAttachPrompt(k.node)}>
+              Not now
+            </button>
+          </div>
         {:else if k.promptAttach}
           <!-- Just claimed — ask where it lives. -->
           <div class="sub">Claimed. Is this KVM plugged into <strong>this computer</strong>?</div>

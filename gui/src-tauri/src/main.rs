@@ -1320,6 +1320,31 @@ async fn kvm_attach(
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn kvm_usb_reassignments(state: State<'_, AppState>) -> Result<Value, String> {
+    state
+        .node
+        .request("kvm_usb_reassignments", json!({}))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn kvm_usb_reassign_here(
+    state: State<'_, AppState>,
+    node: String,
+    previous_host: String,
+) -> Result<Value, String> {
+    state
+        .node
+        .request(
+            "kvm_usb_reassign_here",
+            json!({ "node": node, "previous_host": previous_host }),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// What Wi-Fi networks THIS computer can see, and which one it's on.
 ///
 /// The KVM is the thing that needs to join a network, and it is the one thing
@@ -2768,6 +2793,8 @@ fn run_gui() -> ExitCode {
             session_snapshot,
             claim_node,
             kvm_attach,
+            kvm_usb_reassignments,
+            kvm_usb_reassign_here,
             host_wifi_scan,
             site_map,
             site_mappings,

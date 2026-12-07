@@ -220,6 +220,8 @@ export interface SiteAdvert {
 /** A KVM appliance's presence binding (the node's `NodeProfile.kvm`,
  *  snake_case on the wire). Present only on a peer advertising `FEATURE_KVM`. */
 export interface KvmAdvert {
+  /** Present when firmware exposes its managed USB serial. */
+  usb_id?: string;
   /** The node id of the machine this KVM physically controls. Absent = not
    *  bound to anything yet (freshly claimed, or detached). */
   attached_to?: string;
@@ -295,9 +297,16 @@ export interface CecKvm {
   assignedHost: { local: boolean; label: string } | null | undefined;
   /** We own the unassigned KVM and the customer hasn't dismissed the prompt. */
   promptAttach: boolean;
+  /** Expected previous host when AMS verified this appliance on local USB. */
+  moveFrom?: string;
   /** It advertises a web UI, so Update / Wi-Fi (both over the tunnel) are
    *  reachable. */
   hasWeb: boolean;
+}
+
+export interface KvmUsbReassignment {
+  node: string;
+  previous_host: string;
 }
 
 // ---------------------------------------------------------------------------
