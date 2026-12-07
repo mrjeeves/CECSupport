@@ -43,6 +43,11 @@ test("the claim card offers a local link only for an owned KVM without an assign
   // A click queued before the new binding arrived must also leave it intact.
   await store.attachKvmHere(kvm.node);
   assert.equal(invoke.mock.callCount(), 0);
+  const unknown = card(undefined);
+  assert.match(unknown, /Computer assignment unavailable/);
+  assert.doesNotMatch(unknown, /Is this KVM plugged into|It(?:'|&#39;)s on this computer/);
+  await store.attachKvmHere(kvm.node);
+  assert.equal(invoke.mock.callCount(), 0);
   assert.match(card({ attached_to: "studio" }, [{ ...host, label: "" }]), /Linked to FRANK2/);
   assert.match(card({ attached_to: "studio" }, []), /Linked to another computer/);
   assert.match(card({ attached_to: "local" }), /Linked to this computer/);
@@ -62,7 +67,7 @@ test("multiple KVM rows expose support numbers and open details only for waiting
   const { render } = await server.ssrLoadModule("svelte/server");
   const initial = { snapshot: store.snapshot, kvmHelp: store.kvmHelp };
   t.after(() => Object.assign(store, initial));
-  const owned = { owner: "me", features: ["kvm"], sites: [{ id: "web", port: 80, scheme: "http" }] };
+  const owned = { owner: "me", features: ["kvm"], kvm: {}, sites: [{ id: "web", port: 80, scheme: "http" }] };
   const studio = { node: "studio", label: "Studio KVM", ...owned };
   const office = { node: "office", label: "Office KVM", ...owned };
   store.snapshot = { ready: true, me: "me", peers: [studio, office] };

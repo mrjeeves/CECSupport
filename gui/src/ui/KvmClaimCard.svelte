@@ -170,9 +170,14 @@
           </div>
 
         {:else}
-          <div class="sub">{k.assignedHost ? `Linked to ${k.assignedHost.label}` : "Claimed, no computer assigned."}</div>
+          <div class="sub">
+            {#if k.assignedHost}Linked to {k.assignedHost.label}
+            {:else if k.assignedHost === null}Claimed, no computer assigned.
+            {:else}Computer assignment unavailable.
+            {/if}
+          </div>
           <div class="actions">
-            {#if !k.assignedHost}
+            {#if k.assignedHost === null}
               <button class="btn" disabled={store.busy} onclick={() => store.attachKvmHere(k.node)}>
                 It's on this computer
               </button>

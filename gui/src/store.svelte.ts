@@ -1157,7 +1157,7 @@ class CecStore {
       // Offering itself for adoption (and not already someone else's), or ours.
       if (!mine && !(p.claimable && !ownedByOther)) continue;
       const hostId = p.kvm?.attached_to?.trim();
-      let assignedHost: CecKvm["assignedHost"] = null;
+      let assignedHost: CecKvm["assignedHost"] = p.kvm ? null : undefined;
       if (hostId) {
         const local = this.sameNode(hostId, me);
         const host = local ? undefined : peers.find((peer) => this.sameNode(peer.node, hostId));
@@ -1170,7 +1170,7 @@ class CecStore {
         claimable: !!p.claimable,
         mine,
         assignedHost,
-        promptAttach: mine && !assignedHost && !this.attachAsked[canonicalTech(p.node)],
+        promptAttach: mine && assignedHost === null && !this.attachAsked[canonicalTech(p.node)],
         hasWeb: !!this.kvmWebSite(p),
       });
     }
@@ -1351,7 +1351,7 @@ class CecStore {
   async attachKvmHere(node: string): Promise<void> {
     if (this.busy) return;
     const kvm = this.cecKvms.find((k) => this.sameNode(k.node, node));
-    if (!kvm?.mine || kvm.assignedHost) return;
+    if (!kvm?.mine || kvm.assignedHost !== null) return;
     if (this.demo) {
       this.demoPatchKvm(node, (p) => {
         p.kvm = { ...(p.kvm ?? {}), attached_to: this.snapshot?.me ?? "me" };

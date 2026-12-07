@@ -290,8 +290,9 @@ export interface CecKvm {
   claimable: boolean;
   /** We own it (owner == this node). */
   mine: boolean;
-  /** The computer this KVM reports controlling. Null until it has a binding. */
-  assignedHost: { local: boolean; label: string } | null;
+  /** The reported computer. Null means explicitly unassigned. Undefined
+   * means the appliance's binding information is unavailable. */
+  assignedHost: { local: boolean; label: string } | null | undefined;
   /** We own the unassigned KVM and the customer hasn't dismissed the prompt. */
   promptAttach: boolean;
   /** It advertises a web UI, so Update / Wi-Fi (both over the tunnel) are
