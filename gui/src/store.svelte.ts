@@ -303,7 +303,7 @@ class CecStore {
   /** Unix seconds, re-read each second so expiry countdowns tick. */
   now = $state(Math.floor(Date.now() / 1000));
   /** The support-number screen or settings. */
-  view = $state<"start" | "settings">("start");
+  view = $state<"start" | "settings" | "performance" | "performance-settings">("start");
   /** This machine's headline hardware for the spec card (null until the node
    *  answers — the card hides). Fetched once the node is up; a fresh scan
    *  each launch is plenty for a spec sheet. */

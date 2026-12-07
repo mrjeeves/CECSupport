@@ -6,12 +6,12 @@
   "packageManager": "pnpm@10.33.0",
   "description": "CEC Support — the calm customer-facing remote-help client. Tauri + Svelte 5.",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node scripts/sync-ams-ui.mjs && vite",
+    "build": "node scripts/sync-ams-ui.mjs && vite build",
     "test": "node --test tests/*.test.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
-    "check": "svelte-check --tsconfig ./tsconfig.json"
+    "check": "node scripts/sync-ams-ui.mjs && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
     "@tauri-apps/api": "^2"

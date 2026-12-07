@@ -1,0 +1,35 @@
+import { store } from "../store.svelte";
+import { isTauri, openToolbox, serviceStatus } from "../tauri";
+import { networkDisplayName } from "./upstream/types";
+
+let settingsPage = $state<"performance" | "font_size">("performance");
+
+// The shared components are also mounted in auxiliary windows. Those windows
+// use the native node bridge directly and do not initialize another CEC store.
+export const app = {
+  get backendConnected() { return isTauri(); },
+  get settingsOpen() { return store.view === "performance-settings"; },
+  get serviceInfo(): { installed: boolean; running?: boolean } | null { return store.service; },
+  get localNode() {
+    return store.computerName ? { id: "local", label: store.computerName, features: [] as string[] } : undefined;
+  },
+  get settingsTab() { return settingsPage; },
+  set settingsTab(page: "performance" | "font_size") { settingsPage = page; },
+  async loadServiceStatus() { store.service = await serviceStatus(); },
+  openSettings(page: "performance") {
+    settingsPage = page;
+    store.view = "performance-settings";
+  },
+  openToolbox() { void openToolbox().catch((error) => store.notify(String(error))); },
+  init() {},
+  machineByAnyId(_peer: string): typeof this.localNode { return undefined; },
+  capsOf(_peer: string): { id: string }[] { return []; },
+  openConsole(_peer: string) { store.notify("Open remote consoles in AllMyStuff."); },
+  isManagedCecMesh(network: { network_id: string }) {
+    return network.network_id === "cecsupport-clients" || /^cec-\d{9}$/.test(network.network_id);
+  },
+  meshLabel(network: { network_id: string; config_id: string; label: string }) {
+    return networkDisplayName(network);
+  },
+  toast(_severity: string, message: string) { store.notify(message); },
+};

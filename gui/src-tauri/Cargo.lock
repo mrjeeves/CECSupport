@@ -66,8 +66,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-bridge"
-version = "0.3.6"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+version = "0.3.7"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 dependencies = [
  "allmystuff-graph",
  "allmystuff-inventory",
@@ -76,8 +76,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-cec-consent"
-version = "0.3.6"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+version = "0.3.7"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 dependencies = [
  "allmystuff-cec-protocol",
  "serde",
@@ -87,8 +87,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-cec-protocol"
-version = "0.3.6"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+version = "0.3.7"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 dependencies = [
  "serde",
  "serde_json",
@@ -97,8 +97,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-graph"
-version = "0.3.6"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+version = "0.3.7"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 dependencies = [
  "serde",
  "serde_json",
@@ -107,8 +107,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-inventory"
-version = "0.3.6"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+version = "0.3.7"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 dependencies = [
  "serde",
  "serde_json",
@@ -118,8 +118,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-node"
-version = "0.3.6"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+version = "0.3.7"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 dependencies = [
  "allmystuff-bridge",
  "allmystuff-cec-consent",
@@ -182,12 +182,12 @@ dependencies = [
 [[package]]
 name = "allmystuff-pixels"
 version = "0.1.0"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 
 [[package]]
 name = "allmystuff-protocol"
-version = "0.3.6"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+version = "0.3.7"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 dependencies = [
  "allmystuff-graph",
  "dirs 5.0.1",
@@ -197,8 +197,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-session"
-version = "0.3.6"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+version = "0.3.7"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 dependencies = [
  "allmystuff-graph",
  "allmystuff-protocol",
@@ -209,8 +209,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-updater"
-version = "0.3.6"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.6#3cb3be465d73a47e9ed220f1659e924be77031ae"
+version = "0.3.7"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.3.7#df30025d9bdfdeac2265e3c7d0eb927695c6eb8e"
 dependencies = [
  "dirs 5.0.1",
  "flate2",
@@ -226,6 +226,7 @@ dependencies = [
  "thiserror 1.0.69",
  "tokio",
  "tracing",
+ "winreg 0.55.0",
  "zip",
 ]
 
@@ -877,12 +878,15 @@ dependencies = [
  "allmystuff-cec-consent",
  "allmystuff-cec-protocol",
  "allmystuff-node",
+ "allmystuff-protocol",
  "anyhow",
  "cec-support-service",
  "cec-support-updater",
  "cec-support-wifi",
  "chrono",
  "dirs 5.0.1",
+ "gtk",
+ "objc2-app-kit",
  "parking_lot",
  "reqwest 0.12.28",
  "serde",
@@ -894,11 +898,13 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-shell",
  "tauri-plugin-single-instance",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
  "windows 0.61.3",
  "windows-service",
+ "windows-sys 0.60.2",
  "zip",
 ]
 
