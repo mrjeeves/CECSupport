@@ -14,7 +14,7 @@
   // is set), which reads/sets the KVM's own Wi-Fi over that same tunnel.
   import { store } from "../store.svelte";
   import { openKvmStore } from "../tauri";
-  import { watchKvmHelp } from "../watch-kvm-help";
+  import KvmRow from "./KvmRow.svelte";
   import KvmWifiModal from "./KvmWifiModal.svelte";
 
   const kvms = $derived(store.cecKvms);
@@ -31,12 +31,6 @@
 
   function onKeydown(e: KeyboardEvent): void {
     if (e.key === "Escape" && store.linksFor) store.closeKvmLinks();
-  }
-
-  /** Group the 9-digit support number as "123 456 789" so it can be read out
-   *  over the phone without losing your place. */
-  function formatSupportId(id: string): string {
-    return /^\d{9}$/.test(id) ? `${id.slice(0, 3)} ${id.slice(3, 6)} ${id.slice(6)}` : id;
   }
 </script>
 
@@ -60,16 +54,10 @@
     </p>
   {:else}
     {#each kvms as k (k.node)}
-      <div class="item" use:watchKvmHelp={k.mine && k.hasWeb ? k.node : undefined}>
+      <KvmRow kvm={k} compact={kvms.length > 1}>
         {#if !k.mine && k.claimable}
           <!-- Available to set up. -->
-          <div class="row">
-            <span class="dot" aria-hidden="true"></span>
-            <div class="who">
-              <div class="name">{k.label}</div>
-              <div class="sub">A KVM is ready to set up.</div>
-            </div>
-          </div>
+          <div class="sub">A KVM is ready to set up.</div>
           <div class="actions">
             <button class="btn primary" disabled={store.busy} onclick={() => store.claimKvm(k.node)}>
               Claim this KVM
@@ -77,13 +65,7 @@
           </div>
         {:else if k.promptAttach}
           <!-- Just claimed — ask where it lives. -->
-          <div class="row">
-            <span class="dot ok" aria-hidden="true"></span>
-            <div class="who">
-              <div class="name">{k.label}</div>
-              <div class="sub">Claimed. Is this KVM plugged into <strong>this computer</strong>?</div>
-            </div>
-          </div>
+          <div class="sub">Claimed. Is this KVM plugged into <strong>this computer</strong>?</div>
           <div class="actions">
             <button class="btn primary" disabled={store.busy} onclick={() => store.attachKvmHere(k.node)}>
               Yes, it's on this computer
@@ -94,13 +76,7 @@
           </div>
         {:else if k.assignedHost?.local}
           <!-- Set up and controlling this machine. -->
-          <div class="row">
-            <span class="dot ok" aria-hidden="true"></span>
-            <div class="who">
-              <div class="name">{k.label}</div>
-              <div class="sub">Linked to this computer</div>
-            </div>
-          </div>
+          <div class="sub">Linked to this computer</div>
           <div class="actions">
             <!-- Reach the KVM's own web UI. A KVM can sit on two networks at
                  once and either address may be the reachable one, so this
@@ -194,13 +170,7 @@
           </div>
 
         {:else}
-          <div class="row">
-            <span class="dot" aria-hidden="true"></span>
-            <div class="who">
-              <div class="name">{k.label}</div>
-              <div class="sub">{k.assignedHost ? `Linked to ${k.assignedHost.label}` : "Claimed, no computer assigned."}</div>
-            </div>
-          </div>
+          <div class="sub">{k.assignedHost ? `Linked to ${k.assignedHost.label}` : "Claimed, no computer assigned."}</div>
           <div class="actions">
             {#if !k.assignedHost}
               <button class="btn" disabled={store.busy} onclick={() => store.attachKvmHere(k.node)}>
@@ -217,45 +187,7 @@
             </button>
           </div>
         {/if}
-        {#if k.mine && k.hasWeb}
-          {@const help = store.helpFor(k.node)}
-          {#if help?.enabled}
-            {@const left = store.helpTimeLeft(k.node)}
-            <div class="help" class:granted={help.authorised}>
-              <div class="help-state">
-                <span>Support number <strong>{formatSupportId(help.supportId) || "Starting…"}</strong></span>
-              </div>
-              {#if help.authorised}
-                <div class="sub">A technician has access{#if left} — <strong>{left}</strong> left{/if}</div>
-              {/if}
-              {#if help.approvalRemainingSeconds !== undefined}
-                {@const approval = store.approvalTimeLeft(k.node)}
-                <div class="sub">{approval ? `Waiting for one request · ${approval} left` : "Approval window closed"}</div>
-                <button class="btn small" disabled={store.helpPending(k.node)} onclick={() => void store.armKvmSupport(k.node)}>
-                  {approval ? "Refresh 5-minute window" : "Approve current or next request"}
-                </button>
-                <div class="sub">Wait up to 5 minutes for one support-number request, then grant {store.helpWindowLabel(k.node)} of access.</div>
-              {:else}
-                <div class="sub">Update this KVM to enable support-request approvals here.</div>
-              {/if}
-              {#each help.pending ?? [] as request (request.technician + request.sessionId)}
-                <div class="support-request" role="status">
-                  <strong>{request.agentName || "A technician"}</strong> wants to connect to this KVM.
-                  <div class="sub">Verify code <strong>{request.verificationCode}</strong> with your technician.</div>
-                  <div class="actions">
-                    <button class="btn small primary" disabled={store.helpPending(k.node)}
-                      onclick={() => void store.decideKvmSupport(k.node, request.technician, request.sessionId, true)}>
-                      Approve for {store.helpWindowLabel(k.node)}
-                    </button>
-                    <button class="btn small" disabled={store.helpPending(k.node)}
-                      onclick={() => void store.decideKvmSupport(k.node, request.technician, request.sessionId, false)}>Decline</button>
-                  </div>
-                </div>
-              {/each}
-            </div>
-          {/if}
-        {/if}
-      </div>
+      </KvmRow>
     {/each}
   {/if}
 </section>
@@ -318,44 +250,6 @@
     color: var(--ink);
   }
 
-  .item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.7rem;
-    padding: 0.8rem 0.85rem;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-  }
-
-  .row {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.6rem;
-  }
-  .dot {
-    flex: 0 0 auto;
-    width: 0.7rem;
-    height: 0.7rem;
-    margin-top: 0.25rem;
-    border-radius: 50%;
-    background: var(--ink-faint);
-  }
-  .dot.ok {
-    background: var(--ok);
-    box-shadow: 0 0 0 3px var(--ok-soft);
-  }
-  .who {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .name {
-    font-weight: 700;
-    font-size: 0.95rem;
-    line-height: 1.2;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
   .sub {
     margin-top: 0.15rem;
     font-size: 0.82rem;
@@ -372,37 +266,6 @@
     gap: 0.5rem;
   }
 
-  /* Support number, incoming requests, and active access. */
-  .help {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-    padding: 0.55rem 0.7rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-  }
-  .help.granted {
-    border-color: var(--ok);
-  }
-  .help-state {
-    flex: 1 1 10rem;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.85rem;
-    line-height: 1.35;
-    color: var(--ink-soft);
-  }
-  .help-state strong {
-    color: var(--ink);
-    font-weight: 650;
-    white-space: nowrap;
-  }
-  .support-request { width: 100%; border-top: 1px solid var(--line); padding-top: 0.6rem; }
-  .support-request .actions { margin-top: 0.5rem; }
 
   /* "Open" menu — the ways to reach the KVM's own web UI. */
   .menu-wrap {

@@ -1150,7 +1150,8 @@ class CecStore {
       // Drop KVMs the node can no longer reach (offline). Presence remembers a
       // KVM's last advert; `reachable` is the live cross-check. Unknown (null)
       // = fail open, don't filter.
-      if (this.reachable && !this.reachable.has(canonicalTech(p.node))) continue;
+      const online = this.reachable?.has(canonicalTech(p.node)) ?? null;
+      if (online === false) continue;
       const mine = this.sameNode(p.owner ?? null, me);
       const ownedByOther = !!p.owner && !mine;
       // Offering itself for adoption (and not already someone else's), or ours.
@@ -1165,6 +1166,7 @@ class CecStore {
       out.push({
         node: p.node,
         label: p.label || "KVM",
+        online,
         claimable: !!p.claimable,
         mine,
         assignedHost,

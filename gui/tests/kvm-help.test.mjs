@@ -57,6 +57,45 @@ test("the claim card offers a local link only for an owned KVM without an assign
   assert.doesNotMatch(render(Card).body, /Is this KVM plugged into/);
 });
 
+test("multiple KVM rows expose support numbers and open details only for waiting requests", async (t) => {
+  const { default: Card } = await server.ssrLoadModule("/src/ui/KvmClaimCard.svelte");
+  const { render } = await server.ssrLoadModule("svelte/server");
+  const initial = { snapshot: store.snapshot, kvmHelp: store.kvmHelp };
+  t.after(() => Object.assign(store, initial));
+  const owned = { owner: "me", features: ["kvm"], sites: [{ id: "web", port: 80, scheme: "http" }] };
+  const studio = { node: "studio", label: "Studio KVM", ...owned };
+  const office = { node: "office", label: "Office KVM", ...owned };
+  store.snapshot = { ready: true, me: "me", peers: [studio, office] };
+  const idle = { enabled: true, grantSeconds: 3600, authorised: false, approvalRemainingSeconds: 0, observedAt: performance.now() };
+  store.kvmHelp = {
+    studio: { ...idle, supportId: "123456789", authorised: true },
+    office: { ...idle, supportId: "987654321", approvalRemainingSeconds: 90 },
+  };
+  const card = () => render(Card).body;
+  const overview = card();
+  assert.equal(overview.match(/aria-expanded="false"/g)?.length, 2);
+  assert.match(overview, /123 456 789/);
+  assert.match(overview, /987 654 321/);
+  assert.match(overview, /Approve next/);
+  assert.match(overview, /Refresh window/);
+  assert.doesNotMatch(overview, /Is this KVM plugged into/);
+
+  const request = { technician: "tech", sessionId: "first", agentName: "Ann", verificationCode: "654321" };
+  store.kvmHelp.office.pending = [request];
+  const waiting = card();
+  assert.equal(waiting.match(/aria-expanded="true"/g)?.length, 1);
+  assert.match(waiting, /Approve Ann for 1 hour on Office KVM/);
+  assert.match(waiting, /654321/);
+  assert.match(waiting, /Decline/);
+  store.kvmHelp.office.pending.push({ ...request, sessionId: "second", agentName: "Lee" });
+  assert.equal(card().match(/Approve for 1 hour/g)?.length, 2);
+  store.kvmHelp.office.pending = [];
+  assert.equal(card().match(/aria-expanded="false"/g)?.length, 2);
+  store.snapshot.peers = [office];
+  assert.match(card(), /Is this KVM plugged into/);
+  assert.doesNotMatch(card(), /aria-expanded=/);
+});
+
 test("discovery stays local; passive reads reuse the route and wait for reconnection after refusal", async () => {
   const calls = [];
   const node = "appliance-ABCDE";
@@ -81,6 +120,7 @@ test("discovery stays local; passive reads reuse the route and wait for reconnec
   const argsFor = (cmd) => calls.filter((call) => call.cmd === cmd).map((call) => call.args);
   for (let i = 0; i < 5; i++) await store.refreshKvms();
   assert.equal(store.cecKvms.length, 2);
+  assert.ok(store.cecKvms.every((kvm) => kvm.online));
   assert.deepEqual(calls.filter(({ cmd }) => !["session_snapshot", "mesh_networks", "mesh_peers"].includes(cmd)), []);
   await store.loadKvmHelp(node);
   await store.loadKvmHelp(node);

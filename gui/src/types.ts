@@ -284,6 +284,8 @@ export interface CecKvm {
   node: string;
   /** Friendly label to show. */
   label: string;
+  /** Live mesh reachability, or null until discovery can check it. */
+  online: boolean | null;
   /** Still offering itself for adoption (show the Claim option). */
   claimable: boolean;
   /** We own it (owner == this node). */
