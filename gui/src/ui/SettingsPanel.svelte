@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from "../store.svelte";
+  import { isTauri } from "../tauri";
 
   let name = $state("");
   let seeded = $state(false);
@@ -77,6 +78,13 @@
       <button class="btn" onclick={() => void store.setLabel(name.trim())}>Save</button>
     </div>
   </section>
+
+  {#if isTauri()}
+    <section class="card block">
+      <h3>Performance</h3>
+      <button class="btn" onclick={() => { store.view = "performance"; }}>Open dashboard</button>
+    </section>
+  {/if}
 
   {#if SHOW_SERVICE}
   <section class="card block">

@@ -15,13 +15,23 @@
   import PerformanceView from "../ams/PerformanceView.svelte";
   import { connectPerformanceSettings } from "../ams/upstream/performance-settings.svelte";
   import { usePerformanceMonitor } from "../ams/upstream/performance-monitor.svelte";
-  import { onPerformanceDestination } from "../ams/bridge";
+  import { onPerformanceDestination, openPerformanceWindow } from "../ams/bridge";
   import cecLogo from "../assets/cec-logo.png";
 
   let contentEl = $state<HTMLElement | null>(null);
   let flowEl = $state<HTMLElement | null>(null);
   const showingPerformance = $derived(store.view === "performance" || store.view === "performance-settings");
   const performance = usePerformanceMonitor(true, () => store.view === "performance");
+
+  function openPerformancePopout() {
+    void openPerformanceWindow().catch((error) => store.notify(`Couldn't open Performance: ${String(error)}`));
+  }
+
+  function navigateHeader() {
+    if (store.view === "start" || store.view === "performance") store.view = "settings";
+    else if (store.view === "performance-settings") store.view = "performance";
+    else store.view = "start";
+  }
 
   // Grow the window (never shrink it) when the vertical flow outgrows the
   // viewport — a spec card landing, a session banner appearing — so the
@@ -139,7 +149,7 @@
     <button
       class="btn ghost small header-action"
       aria-label={store.view !== "start" ? "Back" : "Settings"}
-      onclick={() => (store.view === "start" ? "settings" : store.view === "performance-settings" ? "performance" : "start")}
+      onclick={navigateHeader}
     >
       {#if store.view !== "start"}
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -177,7 +187,7 @@
           <ContactCard />
           <ToolboxCard />
           <SpecSheet />
-          {#if isTauri()}<PerformanceCard monitor={performance} open={() => { store.view = "performance"; }} />{/if}
+          {#if isTauri()}<PerformanceCard monitor={performance} open={openPerformancePopout} />{/if}
           {#if store.engaged}
             <KvmClaimCard />
           {/if}

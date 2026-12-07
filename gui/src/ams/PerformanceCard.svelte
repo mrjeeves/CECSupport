@@ -5,11 +5,12 @@
   let { monitor, open }: { monitor: PerformanceMonitor; open: () => void } = $props();
 </script>
 
-<button class="card performance-card" class:live={monitor.history.length > 0} onclick={open}>
+<button class="card performance-card" class:live={monitor.history.length > 0}
+  aria-label="Open Performance popout" onclick={open}>
   <span class="plot">
     <PerformancePreview history={monitor.history} temperatures={monitor.temperatures} />
   </span>
-  <span class="caption"><strong>Performance</strong><span aria-hidden="true">→</span></span>
+  <span class="caption"><strong>Performance</strong><span aria-hidden="true">↗</span></span>
 </button>
 
 <style>
