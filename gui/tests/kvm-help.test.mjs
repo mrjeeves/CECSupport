@@ -22,6 +22,41 @@ after(async () => {
   await server?.close();
 });
 
+test("the claim card offers a local link only for an owned KVM without an assigned host", async (t) => {
+  const { default: Card } = await server.ssrLoadModule("/src/ui/KvmClaimCard.svelte");
+  const { render } = await server.ssrLoadModule("svelte/server");
+  const me = "local-PC001";
+  const kvm = { node: "test-kvm", owner: me, features: ["kvm"], kvm: {} };
+  const host = { node: "studio-PC002", label: "Studio PC", hostname: "FRANK2" };
+  const card = (binding, peers = [host]) => {
+    store.snapshot = { ready: true, me, peers: [{ ...kvm, kvm: binding }, ...peers] };
+    return render(Card).body;
+  };
+  const initial = store.snapshot;
+  t.after(() => { store.snapshot = initial; });
+
+  const invoke = window.__TAURI_INTERNALS__.invoke = t.mock.fn();
+  assert.match(card({}), /Is this KVM plugged into/);
+  const elsewhere = card({ attached_to: "studio" });
+  assert.match(elsewhere, /Linked to Studio PC/);
+  assert.doesNotMatch(elsewhere, /Is this KVM plugged into|It(?:'|&#39;)s on this computer/);
+  // A click queued before the new binding arrived must also leave it intact.
+  await store.attachKvmHere(kvm.node);
+  assert.equal(invoke.mock.callCount(), 0);
+  assert.match(card({ attached_to: "studio" }, [{ ...host, label: "" }]), /Linked to FRANK2/);
+  assert.match(card({ attached_to: "studio" }, []), /Linked to another computer/);
+  assert.match(card({ attached_to: "local" }), /Linked to this computer/);
+  assert.match(card({}), /Is this KVM plugged into/);
+  store.dismissAttachPrompt(kvm.node);
+  const dismissed = card({});
+  assert.doesNotMatch(dismissed, /Is this KVM plugged into/);
+  assert.match(dismissed, /It(?:'|&#39;)s on this computer/);
+  assert.doesNotMatch(card({ attached_to: "studio" }), /It(?:'|&#39;)s on this computer/);
+  store.snapshot = { ready: true, me, peers: [{ ...kvm, owner: null, claimable: true }] };
+  assert.match(render(Card).body, /Claim this KVM/);
+  assert.doesNotMatch(render(Card).body, /Is this KVM plugged into/);
+});
+
 test("discovery stays local; passive reads reuse the route and wait for reconnection after refusal", async () => {
   const calls = [];
   const node = "appliance-ABCDE";

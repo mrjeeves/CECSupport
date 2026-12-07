@@ -6,9 +6,9 @@
   //
   // One item per relevant KVM, each rendering exactly one lifecycle state:
   //   available   → Claim
-  //   claimed     → "is it on this computer?"  (Yes / Not this computer)
-  //   attached    → KVM info + Wi-Fi + Update + Unclaim
-  //   claimed-but-not-here → offer to link it here
+  //   unassigned  → ask whether it's plugged into this computer
+  //   linked here → KVM info + Wi-Fi + Update + Unclaim
+  //   linked elsewhere → show the assigned computer
   // The store owns the transitions; this file is a dumb view of `store.cecKvms`.
   // The Wi-Fi button opens KvmWifiModal (rendered below while `store.wifiFor`
   // is set), which reads/sets the KVM's own Wi-Fi over that same tunnel.
@@ -92,7 +92,7 @@
               Not this computer
             </button>
           </div>
-        {:else if k.mine && k.attachedHere}
+        {:else if k.assignedHost?.local}
           <!-- Set up and controlling this machine. -->
           <div class="row">
             <span class="dot ok" aria-hidden="true"></span>
@@ -194,18 +194,19 @@
           </div>
 
         {:else}
-          <!-- Ours, but the customer said it's not on this computer. -->
           <div class="row">
             <span class="dot" aria-hidden="true"></span>
             <div class="who">
               <div class="name">{k.label}</div>
-              <div class="sub">Claimed, not linked to this computer.</div>
+              <div class="sub">{k.assignedHost ? `Linked to ${k.assignedHost.label}` : "Claimed, no computer assigned."}</div>
             </div>
           </div>
           <div class="actions">
-            <button class="btn" disabled={store.busy} onclick={() => store.attachKvmHere(k.node)}>
-              It's on this computer
-            </button>
+            {#if !k.assignedHost}
+              <button class="btn" disabled={store.busy} onclick={() => store.attachKvmHere(k.node)}>
+                It's on this computer
+              </button>
+            {/if}
             <button
               class="btn danger"
               disabled={store.busy}
