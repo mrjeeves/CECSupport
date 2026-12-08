@@ -25,6 +25,9 @@ export const app = {
   machineByAnyId(_peer: string): typeof this.localNode { return undefined; },
   capsOf(_peer: string): { id: string }[] { return []; },
   openConsole(_peer: string) { store.notify("Open remote consoles in AllMyStuff."); },
+  async openApplicationWindow(_cap: { id: string }) {
+    throw new Error("Open remote application consoles in AllMyStuff.");
+  },
   isManagedCecMesh(network: { network_id: string }) {
     return network.network_id === "cecsupport-clients" || /^cec-\d{9}$/.test(network.network_id);
   },

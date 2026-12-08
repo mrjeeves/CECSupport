@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use allmystuff_node::node_control::NodeClient;
-use serde::Serialize;
+use allmystuff_protocol::app::ToolboxOperation;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State, Window, WindowEvent};
 use tokio::sync::watch;
@@ -329,30 +329,25 @@ pub(crate) fn open_toolbox_reference(window: Window, url: &str) -> Result<(), St
         .map_err(|error| error.to_string())
 }
 
-#[derive(serde::Deserialize, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub(crate) enum ToolboxOperation {
-    Catalog,
-    Health,
-    RecentEvents,
-    Start { tool: String },
-    Status { run: String },
-}
-
 #[tauri::command]
 pub(crate) async fn ams_toolbox(
     window: Window,
     state: State<'_, AppState>,
     operation: ToolboxOperation,
 ) -> Result<Value, String> {
-    let permitted = match operation {
-        ToolboxOperation::Health | ToolboxOperation::Catalog => {
-            matches!(window.label(), "toolbox" | "main")
-        }
-        _ => window.label() == "toolbox",
-    };
-    if !permitted {
-        return Err("Open Toolbox to use this action.".into());
+    match (window.label(), &operation) {
+        ("main", ToolboxOperation::CachedHealth)
+        | (
+            "toolbox",
+            ToolboxOperation::Catalog
+            | ToolboxOperation::Health
+            | ToolboxOperation::RecentEvents
+            | ToolboxOperation::FixAll
+            | ToolboxOperation::FixAllStatus
+            | ToolboxOperation::Start { .. }
+            | ToolboxOperation::Status { .. },
+        ) => {}
+        _ => return Err("This Toolbox action is unavailable in this window.".into()),
     }
     state
         .node

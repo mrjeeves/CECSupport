@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const preview = new URL("../../.allmystuff-ui-rev", import.meta.url);
 const pin = new URL("../../.allmystuff-rev", import.meta.url);
-const revision = readFileSync(existsSync(preview) ? preview : pin, "utf8").trim();
-if (!/^(?:[a-f0-9]{40}|v\d+\.\d+\.\d+)$/.test(revision)) throw new Error("Invalid AllMyStuff UI revision");
+const revision = readFileSync(pin, "utf8").trim();
+if (!/^v\d+\.\d+\.\d+$/.test(revision)) throw new Error("Invalid AllMyStuff release pin");
 
 const output = fileURLToPath(new URL("../src/ams/upstream/", import.meta.url));
 const stamp = join(output, ".revision");

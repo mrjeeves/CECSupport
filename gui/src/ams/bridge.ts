@@ -62,6 +62,13 @@ export interface ToolboxRun {
   result: { success: boolean; output: string } | null;
 }
 
+export interface ToolboxFixAll {
+  id: string;
+  running: boolean;
+  message: string;
+  runs: string[];
+}
+
 interface ToolboxAction {
   tool: string;
   label: string;
@@ -103,7 +110,7 @@ export interface ToolboxEventHistory {
 }
 
 type ToolboxOperation =
-  | { kind: "catalog" | "health" | "recent_events" }
+  | { kind: "catalog" | "health" | "cached_health" | "fix_all" | "fix_all_status" | "recent_events" }
   | { kind: "start"; tool: string }
   | { kind: "status"; run: string };
 
@@ -113,9 +120,15 @@ function toolbox<T>(node: string, operation: ToolboxOperation) {
 }
 
 export const toolboxCatalog = (node: string) =>
-  toolbox<{ tools: ToolboxTool[]; wizard?: boolean; recent_events?: boolean }>(node, { kind: "catalog" });
+  toolbox<{ tools: ToolboxTool[]; wizard?: boolean; recent_events?: boolean; fix_all?: boolean }>(node, { kind: "catalog" });
 export const toolboxHealth = (node: string) =>
   toolbox<{ checks: ToolboxCheck[]; elevated: boolean }>(node, { kind: "health" });
+export const toolboxCachedHealth = () =>
+  toolbox<{ checks: ToolboxCheck[] }>("local", { kind: "cached_health" });
+export const toolboxFixAll = (node: string) =>
+  toolbox<ToolboxFixAll>(node, { kind: "fix_all" });
+export const toolboxFixAllStatus = (node: string) =>
+  toolbox<ToolboxFixAll | null>(node, { kind: "fix_all_status" });
 export const toolboxRecentEvents = (node: string) =>
   toolbox<ToolboxEventHistory>(node, { kind: "recent_events" });
 export const toolboxStart = (node: string, tool: string) => toolbox<ToolboxRun>(node, { kind: "start", tool });
@@ -123,6 +136,3 @@ export const toolboxStatus = (node: string, run: string) => toolbox<ToolboxRun>(
 export const onToolboxOpened = (callback: () => void) => event("toolbox-opened", callback);
 export const onToolboxHealthChanged = (callback: () => void) =>
   listen("allmystuff://toolbox-health", callback);
-export function openVideoWindow(_source: string, _title: string): Promise<boolean> {
-  return Promise.reject(new Error("Open remote application consoles in AllMyStuff."));
-}

@@ -25,18 +25,19 @@ withdraws an old ask when it announces through an older shared engine.
 
 ## Toolbox and Performance
 
-CECSupport opens the local AMS Toolbox through the shared node. The original
-Toolbox remains available when an older node does not recognize the Toolbox
-command. Remote application consoles run in the technician's AllMyStuff app.
+CECSupport opens the local AMS Toolbox through the shared node. Support reads
+the last completed Wizard result from the node's cache. The Wizard requests
+diagnostics and reads the status of Fix All, which the node runs and retains
+when the window closes. Remote application consoles run in the technician's
+AllMyStuff app. The original Toolbox is available when an older running node
+does not recognize the Toolbox command.
 
 The support card, full Performance screen, and native popout use AMS display
 components and one sampler inside the CECSupport desktop process. CECSupport
 stores its own popout placement and preferences beside its GUI settings.
 
-`pnpm build` stages the shared source from `.allmystuff-rev`. During the
-Toolbox rollout, `.allmystuff-ui-rev` points to the merged AMS implementation
-while the sidecars still depend on a published release. Remove that override
-when moving the suite pins and Cargo lock to the release that contains it.
+`pnpm build` stages the shared UI and native workspace source from
+`.allmystuff-rev`, the same release that pins the engine and sidecars.
 
 ## KVM approval
 

@@ -2334,10 +2334,7 @@ fn materialize_crucible_payload(force: bool) -> Result<PathBuf, String> {
     let version = option_env!("CRUCIBLE_PIN")
         .unwrap_or("unknown")
         .trim_start_matches('v');
-    let cec_home = std::env::var_os(allmystuff_cec_protocol::CEC_HOME_ENV)
-        .map(PathBuf::from)
-        .unwrap_or_else(default_cec_home);
-    let root = cec_home.join("tools").join("crucible");
+    let root = crucible_payload_root();
     let target = root.join(version);
     let executable = target.join("cec-crucible.exe");
     let marker = target.join(".archive-sha256");
@@ -2394,11 +2391,26 @@ fn materialize_crucible_payload(force: bool) -> Result<PathBuf, String> {
 
 #[cfg(windows)]
 async fn crucible_version() -> Option<String> {
-    let executable = tokio::task::spawn_blocking(ensure_crucible_payload)
-        .await
-        .ok()?
-        .ok()?;
-    binary_version(executable).await
+    // Updates can repair the legacy bundle on request. Reading status must
+    // not install it alongside the shared AMS Toolbox's copy.
+    let version = option_env!("CRUCIBLE_PIN")?;
+    let executable = crucible_payload_root()
+        .join(version.trim_start_matches('v'))
+        .join("cec-crucible.exe");
+    if executable.is_file() {
+        binary_version(executable).await
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn crucible_payload_root() -> PathBuf {
+    std::env::var_os(allmystuff_cec_protocol::CEC_HOME_ENV)
+        .map(PathBuf::from)
+        .unwrap_or_else(default_cec_home)
+        .join("tools")
+        .join("crucible")
 }
 
 async fn service_payload_version() -> Option<String> {
