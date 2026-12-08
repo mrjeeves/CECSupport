@@ -1,6 +1,9 @@
 <script lang="ts">
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
+  import { app } from "../ams/workspace.svelte";
+  import PerformanceSection from "../ams/upstream/ui/settings/PerformanceSection.svelte";
+  import FontSizeSlider from "../ams/upstream/ui/settings/FontSizeSlider.svelte";
 
   let name = $state("");
   let seeded = $state(false);
@@ -36,8 +39,7 @@
       : "not yet",
   );
 
-  type SettingsTab = "general" | "startup" | "updates";
-  let tab = $state<SettingsTab>("general");
+  const tab = $derived(store.settingsTab);
 
   function cleanVersion(v: string | null | undefined): string {
     return v?.replace(/^v/, "") || "Unknown";
@@ -57,9 +59,10 @@
 
 <div class="settings-shell">
   <nav class="tabs" aria-label="Settings sections">
-    <button class:active={tab === "general"} onclick={() => (tab = "general")}>General</button>
-    <button class:active={tab === "startup"} onclick={() => (tab = "startup")}>Startup</button>
-    <button class:active={tab === "updates"} onclick={() => { tab = "updates"; void store.loadUpdateStatus(); }}>Updates</button>
+    <button class:active={tab === "general"} onclick={() => store.openSettings()}>General</button>
+    <button class:active={tab === "startup"} onclick={() => store.openSettings("startup")}>Startup</button>
+    <button class:active={tab === "performance"} onclick={() => app.openSettings("performance")}>Performance</button>
+    <button class:active={tab === "updates"} onclick={() => { store.openSettings("updates"); void store.loadUpdateStatus(); }}>Updates</button>
   </nav>
 
   <div class="settings">
@@ -180,6 +183,19 @@
     </label>
   </section>
 
+  {:else if tab === "performance"}
+
+  <section class="card block" aria-label="Performance settings">
+    {#if app.settingsTab === "font_size"}
+      <div class="btn-row">
+        <button class="btn small" onclick={() => app.openSettings("performance")}>← Performance settings</button>
+      </div>
+      <FontSizeSlider label="Performance screen font size" setting="featureFontScale" />
+    {:else}
+      <PerformanceSection />
+    {/if}
+  </section>
+
   {:else if tab === "updates"}
 
   <section class="card block">
@@ -282,6 +298,8 @@
   }
   .tabs {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 0.25rem;
     padding: 0.25rem;
     border: 1px solid var(--line);

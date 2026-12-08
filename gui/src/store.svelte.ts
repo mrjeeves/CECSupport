@@ -263,6 +263,8 @@ function compareVersions(a: string, b: string): number {
   return have.pre < want.pre ? -1 : 1;
 }
 
+type SettingsTab = "general" | "startup" | "performance" | "updates";
+
 class CecStore {
   /** Whether we're running in the browser preview (no backend). */
   readonly demo = !isTauri();
@@ -304,8 +306,13 @@ class CecStore {
   keepBackground = $state(false);
   /** Unix seconds, re-read each second so expiry countdowns tick. */
   now = $state(Math.floor(Date.now() / 1000));
-  /** The support-number screen or settings. */
-  view = $state<"start" | "settings" | "performance" | "performance-settings">("start");
+  view = $state<"start" | "settings" | "performance">("start");
+  settingsTab = $state<SettingsTab>("general");
+
+  openSettings(tab: SettingsTab = "general") {
+    this.settingsTab = tab;
+    this.view = "settings";
+  }
   /** This machine's headline hardware for the spec card (null until the node
    *  answers — the card hides). Fetched once the node is up; a fresh scan
    *  each launch is plenty for a spec sheet. */

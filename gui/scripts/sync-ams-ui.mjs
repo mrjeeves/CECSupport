@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -10,6 +11,19 @@ if (!/^v\d+\.\d+\.\d+$/.test(revision)) throw new Error("Invalid AllMyStuff rele
 
 const output = fileURLToPath(new URL("../src/ams/upstream/", import.meta.url));
 const stamp = join(output, ".revision");
+const sourceStamp = `${revision}:${createHash("sha256").update(readFileSync(new URL(import.meta.url))).digest("hex")}`;
+const cecPopoutOpacity = 100;
+const hostOverrides = {
+  "performance.ts": [["opacity: 70,", `opacity: ${cecPopoutOpacity},`]],
+  "native/performance_settings.rs": [
+    ["opacity: 70,", `opacity: ${cecPopoutOpacity},`],
+    ["assert_eq!(store.get().opacity, 70);", `assert_eq!(store.get().opacity, ${cecPopoutOpacity});`],
+  ],
+  "ui/PerformanceWorkspace.svelte": [[">Manage meshes</button>", ">Support settings</button>"]],
+  "ui/settings/PerformanceSection.svelte": [
+    ["Main Performance view uses the Features font size.", "Main Performance view font size"],
+  ],
+};
 const frontend = [
   "performance.ts", "performance-monitor.svelte.ts", "performance-settings.svelte.ts",
   "toolbox-progress.ts", "types.ts",
@@ -28,7 +42,7 @@ const sources = [
   ...frontend.map((file) => ["gui/src/" + file, file]),
   ...native.map((file) => ["gui/src-tauri/src/" + file, "native/" + file]),
 ];
-if (existsSync(stamp) && readFileSync(stamp, "utf8") === revision
+if (existsSync(stamp) && readFileSync(stamp, "utf8") === sourceStamp
   && sources.every(([, file]) => existsSync(join(output, file)))) process.exit(0);
 
 const local = process.env.CEC_AMS_UI_CHECKOUT;
@@ -51,11 +65,11 @@ try {
       : readFileSync(join(temporary, source));
     const destination = join(output, file);
     mkdirSync(dirname(destination), { recursive: true });
-    // CECSupport's destination is its own Settings page. The full AMS
-    // network-management workspace is only available in the AMS desktop app.
-    const adapted = file === "ui/PerformanceWorkspace.svelte"
-      ? contents.toString("utf8").replace(">Manage meshes</button>", ">Support settings</button>")
-      : contents;
+    let adapted = contents.toString("utf8");
+    for (const [before, after] of hostOverrides[file] ?? []) {
+      if (!adapted.includes(before)) throw new Error(`Review CECSupport’s share of ${file} for AllMyStuff ${revision}`);
+      adapted = adapted.replace(before, after);
+    }
     writeFileSync(destination, adapted);
   }
   // Components use the same API names in both hosts. CECSupport's adapter
@@ -64,7 +78,7 @@ try {
   writeFileSync(join(output, "store.svelte.ts"), 'export { app } from "../workspace.svelte";\n');
   writeFileSync(join(output, "workspace-features.ts"), 'export type WorkspaceFeatureId = "private-networking";\n');
   writeFileSync(join(output, "ui/CecChatWindow.svelte"), '<script lang="ts">\nimport Chat from "../../../ui/ChatPanel.svelte";\nlet { peer }: { peer: string; embedded?: boolean } = $props();\n</script>\n<Chat {peer} />\n');
-  writeFileSync(stamp, revision);
+  writeFileSync(stamp, sourceStamp);
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }
