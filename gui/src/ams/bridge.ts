@@ -12,7 +12,8 @@ export const setWindowTitle = (title: string) => getCurrentWindow().setTitle(tit
 export const openExternal = (url: string) => invoke<void>("open_toolbox_reference", { url });
 export const openPerformanceWindow = () => invoke<void>("open_performance_window");
 export const resizePerformanceWindow = (compact: boolean) => invoke<void>("resize_performance_window", { compact });
-export const setPerformanceForeground = (foreground: boolean) => invoke<void>("set_performance_foreground", { foreground });
+export const setPerformanceForeground = (foreground: boolean, observedAt?: number) =>
+  invoke<void>("set_performance_foreground", { foreground, observedAt });
 export const performanceHistory = () => invoke<PerformanceHistory>("performance_history");
 export const performanceTemperatures = (refreshCpu = false) =>
   invoke<PerformanceTemperature[]>("performance_temperatures", { refreshCpu });
@@ -24,10 +25,10 @@ function event<T>(name: string, callback: (value: T) => void, target = getCurren
   return listen<T>(`allmystuff://${name}`, ({ payload }) => callback(payload), { target });
 }
 
-export const onPerformance = (popout: boolean, callback: (reading: PerformanceObservation) => void) =>
-  event("performance", callback, popout ? "performance" : "main");
-export const onPerformanceTemperatures = (popout: boolean, callback: (reading: TemperatureObservation) => void) =>
-  event("performance-temperatures", callback, popout ? "performance" : "main");
+export const onPerformance = (_popout: boolean, callback: (reading: PerformanceObservation) => void) =>
+  listen<PerformanceObservation>("allmystuff://performance-observation", ({ payload }) => callback(payload));
+export const onPerformanceTemperatures = (_popout: boolean, callback: (reading: TemperatureObservation) => void) =>
+  listen<TemperatureObservation>("allmystuff://performance-thermal", ({ payload }) => callback(payload));
 export const onPerformanceSettings = (callback: (settings: PerformanceSettings) => void) =>
   listen<PerformanceSettings>("allmystuff://performance-settings", ({ payload }) => callback(payload));
 export const onPerformanceSettingsSaved = (callback: (error: string | null) => void) =>

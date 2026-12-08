@@ -3000,7 +3000,6 @@ fn run_gui() -> ExitCode {
                     Err(e) => tracing::error!("couldn't bring up the CEC node: {e:#}"),
                 }
                 wait_for_node().await;
-                workspaces::activate(&handle);
                 // Take up residence on the support area straight away, so a
                 // launched app is already discoverable to a technician.
                 if let Err(e) = node.request("cec_online", json!({})).await {
