@@ -8,7 +8,7 @@ let settingsPage = $state<"performance" | "font_size">("performance");
 // use the native node bridge directly and do not initialize another CEC store.
 export const app = {
   get backendConnected() { return isTauri(); },
-  get settingsOpen() { return store.view === "performance-settings"; },
+  get settingsOpen() { return store.view === "settings"; },
   get serviceInfo(): { installed: boolean; running?: boolean } | null { return store.service; },
   get localNode() {
     return store.computerName ? { id: "local", label: store.computerName, features: [] as string[] } : undefined;
@@ -18,7 +18,7 @@ export const app = {
   async loadServiceStatus() { store.service = await serviceStatus(); },
   openSettings(page: "performance") {
     settingsPage = page;
-    store.view = "performance-settings";
+    store.openSettings(page);
   },
   openToolbox() { void openToolbox().catch((error) => store.notify(String(error))); },
   init() {},

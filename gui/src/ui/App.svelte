@@ -20,7 +20,6 @@
 
   let contentEl = $state<HTMLElement | null>(null);
   let flowEl = $state<HTMLElement | null>(null);
-  const showingPerformance = $derived(store.view === "performance" || store.view === "performance-settings");
   const performance = usePerformanceMonitor(true, () => store.view === "performance");
 
   function openPerformancePopout() {
@@ -28,8 +27,7 @@
   }
 
   function navigateHeader() {
-    if (store.view === "start" || store.view === "performance") store.view = "settings";
-    else if (store.view === "performance-settings") store.view = "performance";
+    if (store.view === "start" || store.view === "performance") store.openSettings();
     else store.view = "start";
   }
 
@@ -83,7 +81,7 @@
     let active = true;
     let stopDestination: (() => void) | undefined;
     if (isTauri()) {
-      void onPerformanceDestination(() => { store.view = "settings"; }).then((stop) => {
+      void onPerformanceDestination(() => store.openSettings()).then((stop) => {
         if (active) stopDestination = stop;
         else stop();
       }).catch((error) => console.warn("Performance navigation:", error));
@@ -171,7 +169,7 @@
     <div class="flow" bind:this={flowEl}>
     {#if store.view === "settings"}
       <SettingsPanel />
-    {:else if showingPerformance}
+    {:else if store.view === "performance"}
       <PerformanceView monitor={performance} />
     {:else}
       <!-- Keep access status beside the support number throughout a session. -->
@@ -185,7 +183,7 @@
         </div>
         <aside class="col">
           <ContactCard />
-          <ToolboxCard />
+          <div class="toolbox-slot"><ToolboxCard /></div>
           <SpecSheet />
           {#if isTauri()}<PerformanceCard monitor={performance} open={openPerformancePopout} />{/if}
           {#if store.engaged}
@@ -383,6 +381,9 @@
     gap: 1.1rem;
     align-items: center;
     min-width: 0;
+  }
+  .toolbox-slot {
+    align-self: stretch;
   }
   .update-curtain {
     position: fixed;
