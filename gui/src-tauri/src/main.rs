@@ -46,8 +46,44 @@ use tauri::{Emitter, Manager, RunEvent, State};
 use tauri_plugin_autostart::ManagerExt;
 
 mod gpu_diagnostics;
+#[path = "../../src/ams/upstream/native/performance_monitor.rs"]
+mod performance_monitor;
+#[allow(dead_code)]
+mod performance_settings {
+    include!("../../src/ams/upstream/native/performance_settings.rs");
+
+    pub(crate) fn cec_store() -> Store {
+        Store::load_from(
+            crate::gui_settings_path().map(|path| path.with_file_name("performance.json")),
+        )
+    }
+}
+#[allow(dead_code)]
+mod performance_window {
+    include!("../../src/ams/upstream/native/performance_window.rs");
+
+    pub(crate) fn cec_store() -> PerformanceWindow {
+        PerformanceWindow::load_from(
+            crate::gui_settings_path().map(|path| path.with_file_name("performance-window.json")),
+        )
+    }
+}
+// AMS places consoles and the popout with the same monitor-aware geometry.
+// This host only constructs the performance placement.
+mod console_window {
+    pub(crate) enum ConsoleWindow {}
+}
+#[allow(dead_code)]
+#[path = "../../src/ams/upstream/native/secondary_window.rs"]
+mod secondary_window;
 #[cfg(target_os = "linux")]
 mod toolbox_linux;
+#[path = "../../src/ams/upstream/native/traffic_capture.rs"]
+mod traffic_capture;
+#[allow(dead_code)]
+#[path = "../../src/ams/upstream/native/window_behavior.rs"]
+mod window_behavior;
+mod workspaces;
 
 /// The AllMyStuff version this build pins its bundled `allmystuff-serve` at,
 /// stamped by `build.rs` from `.allmystuff-rev` (e.g. `v0.2.25`). Passed to the
@@ -64,6 +100,8 @@ const ALLMYSTUFF_PIN: Option<&str> = option_env!("ALLMYSTUFF_PIN");
 /// has no child here and keeps running.
 struct AppState {
     node: Arc<NodeClient>,
+    performance: workspaces::Performance,
+    performance_settings: performance_settings::Store,
     node_child: Mutex<Option<NodeChild>>,
     /// Serialises user-initiated repairs of a stale KVM site mapping.
     kvm_tunnel_repair: tokio::sync::Mutex<()>,
@@ -582,26 +620,41 @@ fn toolbox_spec(action: &str) -> Option<ToolboxSpec> {
 /// Open (or foreground) the dedicated Toolbox webview. Rust owns window
 /// creation so the main webview never gets a create-any-window capability.
 #[tauri::command]
-async fn open_toolbox(app: tauri::AppHandle) -> Result<(), String> {
+async fn open_toolbox(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let opening = secondary_window::launch_lock("toolbox");
+    let _opening = opening.lock().await;
     if let Some(window) = app.get_webview_window("toolbox") {
         let _ = window.unminimize();
         window.show().map_err(|e| e.to_string())?;
         return window.set_focus().map_err(|e| e.to_string());
     }
 
-    tauri::WebviewWindowBuilder::new(
-        &app,
-        "toolbox",
-        tauri::WebviewUrl::App("index.html?toolbox=1".into()),
-    )
-    .title("CEC Support Toolbox")
-    .inner_size(1040.0, 760.0)
-    .min_inner_size(680.0, 520.0)
-    .resizable(true)
-    .center()
-    .build()
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    // A published node older than the Toolbox migration can still use its
+    // original local diagnostics. Transport errors should surface to the user.
+    let entry = match state
+        .node
+        .request(
+            "toolbox",
+            json!({
+                "node": "local", "operation": { "kind": "catalog" }
+            }),
+        )
+        .await
+    {
+        Ok(_) => "index.html?ams-toolbox",
+        Err(error) if error.to_string().contains("unknown node command: toolbox") => {
+            "index.html?toolbox"
+        }
+        Err(error) => return Err(error.to_string()),
+    };
+    let builder =
+        tauri::WebviewWindowBuilder::new(&app, "toolbox", tauri::WebviewUrl::App(entry.into()))
+            .title("CEC Support Toolbox")
+            .inner_size(1040.0, 760.0)
+            .min_inner_size(680.0, 520.0)
+            .resizable(true)
+            .center();
+    builder.build().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Start one persisted Toolbox visit. Opening windows inside the Toolbox is
@@ -1263,6 +1316,31 @@ async fn kvm_attach(
     state
         .node
         .request("kvm_attach", json!({ "node": node, "target": target }))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn kvm_usb_reassignments(state: State<'_, AppState>) -> Result<Value, String> {
+    state
+        .node
+        .request("kvm_usb_reassignments", json!({}))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn kvm_usb_reassign_here(
+    state: State<'_, AppState>,
+    node: String,
+    previous_host: String,
+) -> Result<Value, String> {
+    state
+        .node
+        .request(
+            "kvm_usb_reassign_here",
+            json!({ "node": node, "previous_host": previous_host }),
+        )
         .await
         .map_err(|e| e.to_string())
 }
@@ -2256,10 +2334,7 @@ fn materialize_crucible_payload(force: bool) -> Result<PathBuf, String> {
     let version = option_env!("CRUCIBLE_PIN")
         .unwrap_or("unknown")
         .trim_start_matches('v');
-    let cec_home = std::env::var_os(allmystuff_cec_protocol::CEC_HOME_ENV)
-        .map(PathBuf::from)
-        .unwrap_or_else(default_cec_home);
-    let root = cec_home.join("tools").join("crucible");
+    let root = crucible_payload_root();
     let target = root.join(version);
     let executable = target.join("cec-crucible.exe");
     let marker = target.join(".archive-sha256");
@@ -2316,11 +2391,26 @@ fn materialize_crucible_payload(force: bool) -> Result<PathBuf, String> {
 
 #[cfg(windows)]
 async fn crucible_version() -> Option<String> {
-    let executable = tokio::task::spawn_blocking(ensure_crucible_payload)
-        .await
-        .ok()?
-        .ok()?;
-    binary_version(executable).await
+    // Updates can repair the legacy bundle on request. Reading status must
+    // not install it alongside the shared AMS Toolbox's copy.
+    let version = option_env!("CRUCIBLE_PIN")?;
+    let executable = crucible_payload_root()
+        .join(version.trim_start_matches('v'))
+        .join("cec-crucible.exe");
+    if executable.is_file() {
+        binary_version(executable).await
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn crucible_payload_root() -> PathBuf {
+    std::env::var_os(allmystuff_cec_protocol::CEC_HOME_ENV)
+        .map(PathBuf::from)
+        .unwrap_or_else(default_cec_home)
+        .join("tools")
+        .join("crucible")
 }
 
 async fn service_payload_version() -> Option<String> {
@@ -2690,6 +2780,18 @@ fn run_gui() -> ExitCode {
             toolbox_session_start,
             toolbox_run,
             toolbox_log_download,
+            workspaces::ams_toolbox,
+            workspaces::set_performance_foreground,
+            workspaces::performance_history,
+            workspaces::performance_temperatures,
+            workspaces::performance_settings,
+            workspaces::set_performance_settings,
+            workspaces::performance_pawnio,
+            workspaces::open_toolbox_reference,
+            workspaces::traffic_capture,
+            workspaces::open_performance_window,
+            workspaces::resize_performance_window,
+            workspaces::open_performance_destination,
             cec_pending,
             cec_approve,
             cec_deny,
@@ -2703,6 +2805,8 @@ fn run_gui() -> ExitCode {
             session_snapshot,
             claim_node,
             kvm_attach,
+            kvm_usb_reassignments,
+            kvm_usb_reassign_here,
             host_wifi_scan,
             site_map,
             site_mappings,
@@ -2732,6 +2836,7 @@ fn run_gui() -> ExitCode {
             update_set_prefs,
         ])
         .on_window_event(|window, event| {
+            workspaces::window_event(window, event);
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     // Close means close — quitting is the default. Only the
@@ -2744,6 +2849,13 @@ fn run_gui() -> ExitCode {
                     if keep {
                         api.prevent_close();
                         let _ = window.hide();
+                    } else if window
+                        .app_handle()
+                        .get_webview_window(performance_monitor::WINDOW_LABEL)
+                        .is_some()
+                    {
+                        api.prevent_close();
+                        window.app_handle().exit(0);
                     }
                 }
             }
@@ -2774,10 +2886,6 @@ fn run_gui() -> ExitCode {
             // start-minimized login-item launch never flashes; reveal it now
             // unless we were asked to start minimized.
             let minimized = std::env::args().any(|a| a == "--minimized");
-            if !minimized {
-                reveal_main_window(app.handle());
-            }
-
             let node = match NodeClient::new() {
                 Ok(n) => Arc::new(n),
                 Err(e) => {
@@ -2785,12 +2893,19 @@ fn run_gui() -> ExitCode {
                     return Err(e.into());
                 }
             };
+            let performance_settings = performance_settings::cec_store();
+            let performance = workspaces::start(app.handle(), node.clone(), &performance_settings);
             app.manage(AppState {
                 node: node.clone(),
+                performance,
+                performance_settings,
                 node_child: Mutex::new(None),
                 kvm_tunnel_repair: tokio::sync::Mutex::new(()),
                 keep_background: std::sync::atomic::AtomicBool::new(settings.keep_background),
             });
+            if !minimized {
+                reveal_main_window(app.handle());
+            }
 
             // New NSIS installs are provisioned by the installer hook. Existing
             // machines can arrive through the portable self-updater, so replace
@@ -2856,6 +2971,7 @@ fn run_gui() -> ExitCode {
                     Err(e) => tracing::error!("couldn't bring up the CEC node: {e:#}"),
                 }
                 wait_for_node().await;
+                workspaces::activate(&handle);
                 // Take up residence on the support area straight away, so a
                 // launched app is already discoverable to a technician.
                 if let Err(e) = node.request("cec_online", json!({})).await {
@@ -2906,6 +3022,23 @@ fn run_gui() -> ExitCode {
         .build(tauri::generate_context!())
         .expect("error while building the CEC Support GUI")
         .run(|app, event| {
+            if matches!(event, RunEvent::Ready | RunEvent::Resumed) {
+                workspaces::restore(app);
+            }
+            #[cfg(target_os = "macos")]
+            if matches!(event, RunEvent::Reopen { .. }) {
+                workspaces::restore(app);
+            }
+            if matches!(
+                event,
+                RunEvent::ExitRequested { code: Some(_), .. } | RunEvent::Exit
+            ) {
+                app.state::<performance_window::PerformanceWindow>()
+                    .begin_exit();
+                if let Err(error) = app.state::<AppState>().performance_settings.flush() {
+                    tracing::warn!(%error, "could not save Performance settings");
+                }
+            }
             if let RunEvent::Exit = event {
                 // Kill the node we spawned (if any). A reused service node has
                 // no child here and keeps running.

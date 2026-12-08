@@ -10,11 +10,28 @@
   import KvmClaimCard from "./KvmClaimCard.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
-  import ToolboxCard from "./ToolboxCard.svelte";
+  import ToolboxCard from "../ams/upstream/ui/LocalToolboxCard.svelte";
+  import PerformanceCard from "../ams/PerformanceCard.svelte";
+  import PerformanceView from "../ams/PerformanceView.svelte";
+  import { connectPerformanceSettings } from "../ams/upstream/performance-settings.svelte";
+  import { usePerformanceMonitor } from "../ams/upstream/performance-monitor.svelte";
+  import { onPerformanceDestination, openPerformanceWindow } from "../ams/bridge";
   import cecLogo from "../assets/cec-logo.png";
 
   let contentEl = $state<HTMLElement | null>(null);
   let flowEl = $state<HTMLElement | null>(null);
+  const showingPerformance = $derived(store.view === "performance" || store.view === "performance-settings");
+  const performance = usePerformanceMonitor(true, () => store.view === "performance");
+
+  function openPerformancePopout() {
+    void openPerformanceWindow().catch((error) => store.notify(`Couldn't open Performance: ${String(error)}`));
+  }
+
+  function navigateHeader() {
+    if (store.view === "start" || store.view === "performance") store.view = "settings";
+    else if (store.view === "performance-settings") store.view = "performance";
+    else store.view = "start";
+  }
 
   // Grow the window (never shrink it) when the vertical flow outgrows the
   // viewport — a spec card landing, a session banner appearing — so the
@@ -62,6 +79,15 @@
 
   onMount(() => {
     void store.init();
+    const stopSettings = connectPerformanceSettings(true);
+    let active = true;
+    let stopDestination: (() => void) | undefined;
+    if (isTauri()) {
+      void onPerformanceDestination(() => { store.view = "settings"; }).then((stop) => {
+        if (active) stopDestination = stop;
+        else stop();
+      }).catch((error) => console.warn("Performance navigation:", error));
+    }
     if (isTauri() && flowEl) {
       // Observe the inner flow, not the scroll container: the flow's box is
       // its content height, so it fires exactly when the page gets taller.
@@ -71,6 +97,11 @@
       });
       growObserver.observe(flowEl);
     }
+    return () => {
+      active = false;
+      stopDestination?.();
+      stopSettings();
+    };
   });
   onDestroy(() => {
     store.destroy();
@@ -117,10 +148,10 @@
     </button>
     <button
       class="btn ghost small header-action"
-      aria-label={store.view === "settings" ? "Back" : "Settings"}
-      onclick={() => (store.view = store.view === "settings" ? "start" : "settings")}
+      aria-label={store.view !== "start" ? "Back" : "Settings"}
+      onclick={navigateHeader}
     >
-      {#if store.view === "settings"}
+      {#if store.view !== "start"}
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
         </svg>
@@ -140,6 +171,8 @@
     <div class="flow" bind:this={flowEl}>
     {#if store.view === "settings"}
       <SettingsPanel />
+    {:else if showingPerformance}
+      <PerformanceView monitor={performance} />
     {:else}
       <!-- Keep access status beside the support number throughout a session. -->
       <div class="cols">
@@ -154,6 +187,7 @@
           <ContactCard />
           <ToolboxCard />
           <SpecSheet />
+          {#if isTauri()}<PerformanceCard monitor={performance} open={openPerformancePopout} />{/if}
           {#if store.engaged}
             <KvmClaimCard />
           {/if}

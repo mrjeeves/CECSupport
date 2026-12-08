@@ -1,6 +1,8 @@
 import { mount } from "svelte";
 import App from "./ui/App.svelte";
-import ToolboxWindow from "./ui/ToolboxWindow.svelte";
+import LegacyToolboxWindow from "./ui/ToolboxWindow.svelte";
+import ToolboxHost from "./ams/ToolboxHost.svelte";
+import PerformancePopoutHost from "./ams/PerformancePopoutHost.svelte";
 import "./app.css";
 
 // Surface uncaught errors *in the window itself*. A blank webview otherwise
@@ -30,8 +32,10 @@ window.addEventListener("unhandledrejection", (e) =>
 
 let app: ReturnType<typeof mount> | undefined;
 try {
-  const Root = new URLSearchParams(window.location.search).has("toolbox")
-    ? ToolboxWindow
+  const surface = new URLSearchParams(window.location.search);
+  const Root = surface.has("ams-toolbox") ? ToolboxHost
+    : surface.has("toolbox") ? LegacyToolboxWindow
+    : surface.has("performance") ? PerformancePopoutHost
     : App;
   app = mount(Root, { target: document.getElementById("app")! });
 } catch (e) {

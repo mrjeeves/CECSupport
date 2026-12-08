@@ -46,6 +46,7 @@ import type {
   ComponentStatus,
   UpdatePrefs,
   KvmApiCallResult,
+  KvmUsbReassignment,
   HostWifi,
 } from "./types";
 
@@ -421,6 +422,14 @@ export function claimNode(node: string): Promise<void> {
  *  (`session_snapshot.me`). Errors surface. */
 export function kvmAttach(node: string, target: string): Promise<void> {
   return mustInvoke("kvm_attach", { node, target });
+}
+
+export function kvmUsbReassignments(): Promise<KvmUsbReassignment[] | null> {
+  return tryInvoke<KvmUsbReassignment[]>("kvm_usb_reassignments");
+}
+
+export function kvmUsbReassignHere(node: string, previousHost: string): Promise<void> {
+  return mustInvoke("kvm_usb_reassign_here", { node, previousHost });
 }
 
 /** Map a KVM's web UI (`port`) to a local port; `{ localPort }` is what every

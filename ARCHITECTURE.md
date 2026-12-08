@@ -23,6 +23,22 @@ The help queue and its presence beacons are retired. Updated engines remove any
 persisted `cecsupport-asking` membership on startup or reconnect. CECSupport also
 withdraws an old ask when it announces through an older shared engine.
 
+## Toolbox and Performance
+
+CECSupport opens the local AMS Toolbox through the shared node. Support reads
+the last completed Wizard result from the node's cache. The Wizard requests
+diagnostics and reads the status of Fix All, which the node runs and retains
+when the window closes. Remote application consoles run in the technician's
+AllMyStuff app. The original Toolbox is available when an older running node
+does not recognize the Toolbox command.
+
+The support card, full Performance screen, and native popout use AMS display
+components and one sampler inside the CECSupport desktop process. CECSupport
+stores its own popout placement and preferences beside its GUI settings.
+
+`pnpm build` stages the shared UI and native workspace source from
+`.allmystuff-rev`, the same release that pins the engine and sidecars.
+
 ## KVM approval
 
 NanoKVM and NanoKVM-Pro display their own support numbers. Incoming requests can

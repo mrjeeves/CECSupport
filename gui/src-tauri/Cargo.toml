@@ -55,11 +55,12 @@ tauri-plugin-single-instance = "2"
 # these resolve wherever that tag is reachable; bump all three together with
 # `.allmystuff-rev`, which pins the `allmystuff-serve` sidecar to the same
 # release (see build.rs — it stamps the tag in as ALLMYSTUFF_PIN).
-allmystuff-node = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.6" }
+allmystuff-node = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.8" }
+allmystuff-protocol = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.8" }
 # The CEC wire contract + Support-ID derivation, and the three-choice consent
 # store — the customer's per-technician approvals.
-allmystuff-cec-protocol = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.6" }
-allmystuff-cec-consent = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.6" }
+allmystuff-cec-protocol = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.8" }
+allmystuff-cec-consent = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.8" }
 
 # The client's OWN OS-service installer (never AllMyStuff's), so installing the
 # background service never clobbers an existing AllMyStuff install.
@@ -98,6 +99,7 @@ reqwest = { version = "0.12", default-features = false, features = [
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 parking_lot = "0.12"
+tempfile = "3"
 dirs = "5"
 anyhow = "1"
 tracing = "0.1"
@@ -106,9 +108,16 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tokio = { version = "1", features = ["io-util", "process"] }
+gtk = "0.18"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSResponder", "NSWindow", "objc2-core-foundation"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.7"
+windows-sys = { version = "0.60", features = [
+  "Win32_Foundation", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging",
+] }
 sha2 = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 windows = { version = "0.61", features = [

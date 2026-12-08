@@ -23,7 +23,7 @@ for pair in "AllMyStuff:$AMS_PIN" "MyOwnMesh:$MESH_PIN"; do
     || fail ".$(echo "$name" | tr '[:upper:]' '[:lower:]')-rev contains invalid release pin '$pin'"
 done
 
-for package in allmystuff-node allmystuff-cec-protocol allmystuff-cec-consent; do
+for package in allmystuff-node allmystuff-protocol allmystuff-cec-protocol allmystuff-cec-consent; do
   grep -Eq "^${package} = .*tag = \"${AMS_PIN}\"" "$MANIFEST" \
     || fail "$MANIFEST does not pin $package to .allmystuff-rev ($AMS_PIN)"
 done

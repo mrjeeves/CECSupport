@@ -9,6 +9,7 @@ __pycache__/
 gui/node_modules
 gui/dist
 gui/.svelte-kit
+gui/src/ams/upstream/
 gui/src-tauri/target
 gui/src-tauri/gen/schemas
 # Sidecar binaries staged by gui/src-tauri/build.rs (the reused node + daemon).
