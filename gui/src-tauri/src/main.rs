@@ -2736,6 +2736,7 @@ async fn run_event_pump(app: tauri::AppHandle, node: Arc<NodeClient>) {
             tokio::time::sleep(Duration::from_secs(1)).await;
             continue;
         }
+        let _ = app.emit("allmystuff://backend-ready", json!({}));
         while let Some(ev) = rx.recv().await {
             match ev {
                 NodeEvent::Emit { event, payload } => {
@@ -2811,6 +2812,7 @@ fn run_gui() -> ExitCode {
             toolbox_log_download,
             workspaces::ams_toolbox,
             workspaces::set_performance_foreground,
+            workspaces::performance_sampling,
             workspaces::performance_history,
             workspaces::performance_temperatures,
             workspaces::performance_settings,

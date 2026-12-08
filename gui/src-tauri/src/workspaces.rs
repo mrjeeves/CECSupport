@@ -65,11 +65,23 @@ pub(crate) async fn set_performance_foreground(
     monitor::heartbeat(
         &state.node,
         window.label(),
-        state.performance_settings.get(),
         foreground,
         observed_at,
     )
     .await
+}
+
+#[tauri::command]
+pub(crate) async fn performance_sampling(
+    window: Window,
+    state: State<'_, AppState>,
+    patch: Option<Value>,
+) -> Result<Value, String> {
+    require_performance(&window)?;
+    if patch.is_some() && window.label() != "main" {
+        return Err("Use Performance settings in the main window.".into());
+    }
+    monitor::sampling(&state.node, patch).await
 }
 
 #[tauri::command]
