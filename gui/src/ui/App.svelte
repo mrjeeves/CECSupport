@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, onDestroy } from "svelte";
+  import { onMount, onDestroy, untrack } from "svelte";
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
   import SpecSheet from "./SpecSheet.svelte";
@@ -15,12 +15,33 @@
   import PerformanceView from "../ams/PerformanceView.svelte";
   import { connectPerformanceSettings } from "../ams/upstream/performance-settings.svelte";
   import { usePerformanceMonitor } from "../ams/upstream/performance-monitor.svelte";
-  import { onPerformanceDestination, openPerformanceWindow } from "../ams/bridge";
+  import { onPerformanceDestination, openPerformanceWindow, toolboxHealth } from "../ams/bridge";
   import cecLogo from "../assets/cec-logo.png";
 
   let contentEl = $state<HTMLElement | null>(null);
   let flowEl = $state<HTMLElement | null>(null);
+  let refreshing = $state(false);
   const performance = usePerformanceMonitor(true, () => store.view === "performance");
+  const latestPerformance = $derived(performance.history.at(-1));
+
+  $effect(() => {
+    if (latestPerformance) untrack(() => void store.refreshHardwareResources());
+  });
+
+  async function refreshUi() {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      await Promise.allSettled([
+        store.refreshKvmsVisibly(),
+        store.checkUpdates(),
+        store.refreshSpecs(),
+        isTauri() ? toolboxHealth("local") : undefined,
+      ]);
+    } finally {
+      refreshing = false;
+    }
+  }
 
   function openPerformancePopout() {
     void openPerformanceWindow().catch((error) => store.notify(`Couldn't open Performance: ${String(error)}`));
@@ -128,18 +149,13 @@
       {/if}
     </div>
     <div class="header-actions">
-    <!-- Look again for KVMs. Lives here rather than on the KVM card because the
-         moment you most want it is when the card is showing nothing — and a
-         control that only exists once the thing it finds has been found is no
-         use for finding it. -->
     <button
       class="btn ghost small header-action"
-      title="Look again for KVMs"
-      aria-label="Look again for KVMs"
-      disabled={store.kvmRefreshing || store.updateBusy}
-      onclick={() => void Promise.allSettled([store.refreshKvmsVisibly(), store.checkUpdates()])}
+      title="Refresh Toolbox, hardware, and KVMs"
+      disabled={refreshing || store.updateBusy}
+      onclick={() => void refreshUi()}
     >
-      <svg class="ico" class:spin={store.kvmRefreshing} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg class="ico" class:spin={refreshing} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
       </svg>
       Refresh
@@ -184,7 +200,7 @@
         <aside class="col">
           <ContactCard />
           <div class="toolbox-slot"><ToolboxCard /></div>
-          <SpecSheet />
+          <SpecSheet reading={latestPerformance} />
           {#if isTauri()}<PerformanceCard monitor={performance} open={openPerformancePopout} />{/if}
           {#if store.engaged}
             <KvmClaimCard />

@@ -70,6 +70,11 @@ export interface MachineSpecs {
   temps?: Array<{ label: string; celsius: number }>;
 }
 
+export interface MachineResources {
+  gpus: Array<Omit<MachineSpecs["gpus"][number], "vram_bytes">>;
+  disks: MachineSpecs["disks"];
+}
+
 /** A technician's inbound connect request — drives the 3-choice modal.
  *  Carried by `cec_pending` (a snapshot list) and the `cec://request` event. */
 export interface ConnectRequest {

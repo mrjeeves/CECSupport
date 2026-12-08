@@ -41,6 +41,7 @@ import {
   kvmAttach,
   kvmUsbReassignments,
   kvmUsbReassignHere,
+  machineResources,
   machineSpecs,
   cecOnline,
   cecStatus,
@@ -313,15 +314,13 @@ class CecStore {
     this.settingsTab = tab;
     this.view = "settings";
   }
-  /** This machine's headline hardware for the spec card (null until the node
-   *  answers — the card hides). Fetched once the node is up; a fresh scan
-   *  each launch is plenty for a spec sheet. */
+  /** Headline hardware and the last successful resource readings. */
   specs = $state<MachineSpecs | null>(null);
-  /** True until the one-shot spec fetch resolves — the card shows a reading
-   *  skeleton meanwhile. Goes false on ANY resolution: with data the card
-   *  fills in, with null (an older node without the command) it hides — a
-   *  spinner must never outlive the possibility of an answer. */
+  /** Show the hardware card skeleton until the first snapshot request settles. */
   specsPending = $state(true);
+  private specsRequest: Promise<void> | undefined;
+  private resourcesPending = false;
+  private nextResourcesAt = 0;
   toast = $state<string | null>(null);
   /** A release found by the real feed check. Unlike routine toasts this stays
    *  until acted on or dismissed and carries the update actions inline. */
@@ -672,13 +671,7 @@ class CecStore {
       await cecOnline();
       await this.refresh();
       if (this.status?.number) {
-        // Node's up — pull the spec card's scan once. Not part of refresh():
-        // a full hardware scan per event would be waste for numbers that
-        // barely move. Temps are the exception — the card's one moving
-        // number — so they get their own lazy poll against the node's
-        // scan-free machine_temps.
-        this.specs = await machineSpecs();
-        this.specsPending = false;
+        await this.refreshSpecs();
         // The node's up — do a first KVM/claim discovery pass too, so a CEC
         // KVM the customer has plugged in shows up without waiting for a
         // refocus or the card's Refresh. Follow it with the same short burst a
@@ -690,14 +683,48 @@ class CecStore {
         // invisible until a manual refresh. This is the fleetless-customer fix.
         void this.refreshKvms();
         void this.refreshKvmsSoon();
-        // Temperature display is parked until it's more accurate and on a
-        // 5-second poll (the spec card hides the row for now), so there's
-        // nothing to refresh — don't run the old 30s temp poll in the
-        // meantime. The node's machine_temps command + the machineTemps
-        // bridge stay wired, so re-enabling is just restoring the poll here.
         return;
       }
       await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+
+  async refreshSpecs(): Promise<void> {
+    if (this.demo) return;
+    this.specsRequest ??= machineSpecs().then((specs) => {
+      if (specs) {
+        this.nextResourcesAt = performance.now() + 60_000;
+        this.specs = specs;
+      }
+    }).finally(() => {
+      this.specsPending = false;
+      this.specsRequest = undefined;
+    });
+    await this.specsRequest;
+  }
+
+  /** Driven by Performance observations. Capacity and wiring need at most
+   * one inexpensive probe per minute, even at the fastest sample interval. */
+  async refreshHardwareResources(): Promise<void> {
+    const specs = this.specs;
+    const now = performance.now();
+    if (!specs || this.demo || this.specsRequest || this.resourcesPending || now < this.nextResourcesAt) return;
+    this.nextResourcesAt = now + 60_000;
+    this.resourcesPending = true;
+    try {
+      const readings = await machineResources(specs.gpus.map(({ name }) => name));
+      if (!readings || this.specs !== specs || this.specsRequest) return;
+      this.specs = {
+        ...specs,
+        disks: readings.disks,
+        gpus: specs.gpus.map((gpu, i) => {
+          const reading = readings.gpus[i];
+          return reading?.kind && reading.name === gpu.name
+            ? { ...reading, vram_bytes: gpu.vram_bytes } : gpu;
+        }),
+      };
+    } finally {
+      this.resourcesPending = false;
     }
   }
 

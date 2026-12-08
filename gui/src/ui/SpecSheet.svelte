@@ -1,13 +1,11 @@
 <script lang="ts">
-  // The spec card — the machine's headline hardware between the front-door
-  // buttons (or the number box) and the access list, so a technician on the
-  // phone can ask "what does it say under CPU?" and the customer just reads
-  // it. Titled with the computer's name. Data comes straight off the node's
-  // local scan (`machine_specs`). Temps show only when the OS exposes
-  // sensors — the card never invents numbers. Hidden entirely until the
-  // scan lands (or on an older node without the command).
+  // Inventory identifies the hardware. Performance samples supply live RAM
+  // and GPU usage, and the store refreshes capacity and GPU wiring separately.
   import { store } from "../store.svelte";
   import type { MachineSpecs } from "../types";
+  import type { PerformanceReading } from "../ams/upstream/performance";
+
+  let { reading }: { reading?: PerformanceReading } = $props();
 
   type Gpu = MachineSpecs["gpus"][number];
 
@@ -34,6 +32,9 @@
 
   /** RAM as "in use / total" — used is what a support call cares about. */
   const ramLine = $derived.by(() => {
+    if (reading?.system.memory != null && reading.systemMemoryTotal) {
+      return `${gb(reading.system.memory)} used / ${gb(reading.systemMemoryTotal)}`;
+    }
     const m = specs?.memory;
     if (!m) return "";
     const used = Math.max(0, m.total_bytes - m.available_bytes);
@@ -44,6 +45,13 @@
   const disks = $derived.by(() =>
     [...(specs?.disks ?? [])].sort((a, b) => Number(a.removable) - Number(b.removable)),
   );
+
+  function gpuActivity(gpu: Gpu): number | undefined {
+    const name = gpu.name.trim().toLowerCase();
+    if (specs?.gpus.filter((item) => item.name.trim().toLowerCase() === name).length !== 1) return;
+    const matches = reading?.gpuAdapters.filter((item) => item.name.trim().toLowerCase() === name);
+    return matches?.length === 1 ? matches[0].percent : undefined;
+  }
 
   function linkProblem(gpu: Gpu): boolean {
     return (
@@ -105,9 +113,10 @@
       <span class="k">RAM</span>
       <span class="v">{ramLine}</span>
       {#each specs.gpus as g, i (g.name + i)}
+        {@const active = gpuActivity(g)}
         <span class="k">{specs.gpus.length > 1 ? `GPU ${i + 1}` : "GPU"}</span>
         <span class="v gpu">
-          <span>{g.name}{g.vram_bytes ? ` · ${gb(g.vram_bytes)}` : ""}</span>
+          <span>{g.name}{g.vram_bytes ? ` · ${gb(g.vram_bytes)}` : ""}{active === undefined ? "" : ` · ${Math.round(active)}% active`}</span>
           {#if g.kind === "discrete"}
             <span class="gpu-details">
               <span
