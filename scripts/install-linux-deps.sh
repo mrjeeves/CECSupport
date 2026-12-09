@@ -20,10 +20,13 @@ fi
 apt_options=(-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
 if [[ "$VERSION_ID" == 22.04 ]]; then
   # Jammy's stock PipeWire 0.3.48 headers predate the libspa bindings used by
-  # the shared capture engine. Use the same Jammy PPA as AllMyStuff.
-  "${sudo_cmd[@]}" apt-get "${apt_options[@]}" update
-  "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get "${apt_options[@]}" install -y software-properties-common
-  "${sudo_cmd[@]}" add-apt-repository -y --no-update ppa:pipewire-debian/pipewire-upstream
+  # the shared capture engine. Use AllMyStuff's signed Jammy archive directly.
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  pipewire_keyring=/usr/share/keyrings/allmystuff-pipewire-upstream.asc
+  pipewire_source=/etc/apt/sources.list.d/pipewire-debian-ubuntu-pipewire-upstream-jammy.list
+  "${sudo_cmd[@]}" install -m 0644 "$script_dir/pipewire-upstream.asc" "$pipewire_keyring"
+  printf 'deb [signed-by=%s] http://ppa.launchpad.net/pipewire-debian/pipewire-upstream/ubuntu/ jammy main\n' "$pipewire_keyring" |
+    "${sudo_cmd[@]}" tee "$pipewire_source" >/dev/null
 fi
 
 "${sudo_cmd[@]}" apt-get "${apt_options[@]}" update
