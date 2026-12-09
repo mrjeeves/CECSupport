@@ -879,6 +879,7 @@ version = "0.2.67"
 dependencies = [
  "allmystuff-cec-consent",
  "allmystuff-cec-protocol",
+ "allmystuff-inventory",
  "allmystuff-node",
  "allmystuff-protocol",
  "anyhow",

@@ -52,10 +52,11 @@ tauri-plugin-single-instance = "2"
 # The shared AllMyStuff node engine — presence, the CEC connect handshake, the
 # media planes, and the node control socket the client drives. Reused in "CEC
 # client (customer) mode". Pinned to a published AllMyStuff release tag, so
-# these resolve wherever that tag is reachable; bump all three together with
+# these resolve wherever that tag is reachable; bump all five together with
 # `.allmystuff-rev`, which pins the `allmystuff-serve` sidecar to the same
 # release (see build.rs — it stamps the tag in as ALLMYSTUFF_PIN).
 allmystuff-node = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.8" }
+allmystuff-inventory = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.8" }
 allmystuff-protocol = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.3.8" }
 # The CEC wire contract + Support-ID derivation, and the three-choice consent
 # store — the customer's per-technician approvals.

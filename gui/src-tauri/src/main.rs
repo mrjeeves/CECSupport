@@ -278,8 +278,36 @@ async fn machine_specs(state: State<'_, AppState>) -> Result<Value, String> {
         .request("machine_specs", json!({}))
         .await
         .map_err(|e| e.to_string())?;
-    gpu_diagnostics::augment_machine_specs(&mut specs);
-    Ok(specs)
+    tokio::task::spawn_blocking(move || {
+        gpu_diagnostics::augment_machine_specs(&mut specs);
+        specs
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Refresh capacity and GPU wiring without rescanning unrelated hardware.
+#[tauri::command]
+async fn machine_resources(window: tauri::Window, gpu_names: Vec<String>) -> Result<Value, String> {
+    if window.label() != "main" {
+        return Err("Open CEC Support to read this computer’s hardware.".into());
+    }
+    tokio::task::spawn_blocking(move || {
+        let mut resources = json!({
+            "gpus": gpu_names.into_iter().map(|name| json!({ "name": name })).collect::<Vec<_>>(),
+            "disks": allmystuff_inventory::storage_volumes().into_iter().map(|disk| json!({
+                "name": disk.name,
+                "mount": disk.mount_point,
+                "total_bytes": disk.total_bytes,
+                "available_bytes": disk.available_bytes,
+                "removable": disk.removable,
+            })).collect::<Vec<_>>(),
+        });
+        gpu_diagnostics::augment_machine_specs(&mut resources);
+        resources
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// Open CEC's TikTok in the system browser — the waiting screen's "catch us
@@ -2772,6 +2800,7 @@ fn run_gui() -> ExitCode {
             cec_status,
             cec_online,
             machine_specs,
+            machine_resources,
             machine_temps,
             open_tiktok,
             open_allmystuff_works,

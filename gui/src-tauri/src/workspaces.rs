@@ -336,7 +336,7 @@ pub(crate) async fn ams_toolbox(
     operation: ToolboxOperation,
 ) -> Result<Value, String> {
     match (window.label(), &operation) {
-        ("main", ToolboxOperation::CachedHealth)
+        ("main", ToolboxOperation::CachedHealth | ToolboxOperation::Health)
         | (
             "toolbox",
             ToolboxOperation::Catalog

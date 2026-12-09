@@ -35,6 +35,7 @@ import type {
   Grant,
   ApprovalScope,
   MachineSpecs,
+  MachineResources,
   MeshPeerInfo,
   NetworkSummary,
   SessionEvent,
@@ -269,6 +270,10 @@ export function cecOnline(): Promise<{ number: string } | null> {
  *  the card simply doesn't render then. */
 export function machineSpecs(): Promise<MachineSpecs | null> {
   return tryInvoke<MachineSpecs>("machine_specs");
+}
+
+export function machineResources(gpuNames: string[]): Promise<MachineResources | null> {
+  return tryInvoke<MachineResources>("machine_resources", { gpuNames });
 }
 
 /** Temps alone — no full scan behind it, cheap to poll. Null in web mode or
