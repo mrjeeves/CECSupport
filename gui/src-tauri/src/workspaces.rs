@@ -4,7 +4,6 @@ use allmystuff_node::node_control::NodeClient;
 use allmystuff_protocol::app::ToolboxOperation;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State, Window, WindowEvent};
-use tokio::sync::watch;
 
 use crate::{
     performance_monitor as monitor, performance_settings, performance_window, traffic_capture,
@@ -12,8 +11,6 @@ use crate::{
 };
 
 pub(crate) struct Performance {
-    activity: watch::Sender<Option<monitor::Activity>>,
-    history: monitor::History,
     capture: traffic_capture::Control,
 }
 
@@ -22,18 +19,8 @@ pub(crate) fn start(
     node: Arc<NodeClient>,
     settings: &performance_settings::Store,
 ) -> Performance {
-    let (activity, mode) = watch::channel(None);
-    let history = monitor::History::default();
     let (capture, collector, requests) = traffic_capture::channel();
-    tauri::async_runtime::spawn(monitor::run(
-        app.clone(),
-        node,
-        history.clone(),
-        mode,
-        settings.subscribe(),
-        collector,
-        requests,
-    ));
+    tauri::async_runtime::spawn(monitor::run_capture(app.clone(), node, collector, requests));
     tauri::async_runtime::spawn(performance_settings::Store::save_changes(
         app.clone(),
         settings.subscribe(),
@@ -43,40 +30,11 @@ pub(crate) fn start(
     tauri::async_runtime::spawn(performance_window::PerformanceWindow::save_changes(
         app.clone(),
     ));
-    Performance {
-        activity,
-        history,
-        capture,
-    }
-}
-
-fn activity(app: &AppHandle, update: impl FnOnce(&mut monitor::Activity)) {
-    let state = app.state::<AppState>();
-    state.performance.activity.send_if_modified(|mode| {
-        let mut next = mode.unwrap_or_default();
-        update(&mut next);
-        if mode.is_none() && !next.main && !next.popout {
-            return false;
-        }
-        let changed = *mode != Some(next);
-        *mode = Some(next);
-        changed
-    });
-}
-
-pub(crate) fn activate(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    state.performance.activity.send_if_modified(|mode| {
-        if mode.is_some() {
-            return false;
-        }
-        *mode = Some(monitor::Activity::default());
-        true
-    });
+    Performance { capture }
 }
 
 fn require_performance(window: &Window) -> Result<(), String> {
-    if matches!(window.label(), "main" | monitor::WINDOW_LABEL) {
+    if monitor::is_reader(window.label()) {
         Ok(())
     } else {
         Err("Open Performance to use this action.".into())
@@ -89,31 +47,50 @@ pub(crate) fn window_event(window: &Window, event: &WindowEvent) {
             .state::<performance_window::PerformanceWindow>()
             .on_window_event(window, event);
     }
-    if matches!(event, WindowEvent::Destroyed) {
-        match window.label() {
-            monitor::WINDOW_LABEL => activity(window.app_handle(), |mode| mode.popout = false),
-            "main" => activity(window.app_handle(), |mode| mode.main = false),
-            _ => {}
-        }
+    if matches!(event, WindowEvent::Destroyed) && monitor::is_reader(window.label()) {
+        let node = window.state::<AppState>().node.clone();
+        let label = window.label().to_owned();
+        tauri::async_runtime::spawn(async move { monitor::release(&node, &label).await });
     }
 }
 
 #[tauri::command]
-pub(crate) fn set_performance_foreground(window: Window, foreground: bool) -> Result<(), String> {
-    if window.label() != "main" {
-        return Err("Use the main Performance screen.".into());
-    }
-    activity(window.app_handle(), |mode| mode.main = foreground);
-    Ok(())
-}
-
-#[tauri::command]
-pub(crate) fn performance_history(
+pub(crate) async fn set_performance_foreground(
     window: Window,
     state: State<'_, AppState>,
-) -> Result<monitor::HistorySnapshot, String> {
+    foreground: bool,
+    observed_at: Option<u64>,
+) -> Result<(), String> {
     require_performance(&window)?;
-    Ok(state.performance.history.lock().snapshot())
+    monitor::heartbeat(
+        &state.node,
+        window.label(),
+        foreground,
+        observed_at,
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn performance_sampling(
+    window: Window,
+    state: State<'_, AppState>,
+    patch: Option<Value>,
+) -> Result<Value, String> {
+    require_performance(&window)?;
+    if patch.is_some() && window.label() != "main" {
+        return Err("Use Performance settings in the main window.".into());
+    }
+    monitor::sampling(&state.node, patch).await
+}
+
+#[tauri::command]
+pub(crate) async fn performance_history(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    require_performance(&window)?;
+    monitor::history(&state.node).await
 }
 
 #[tauri::command]
@@ -166,9 +143,6 @@ pub(crate) async fn traffic_capture(
     action: Option<traffic_capture::Action>,
 ) -> Result<traffic_capture::Status, String> {
     require_performance(&window)?;
-    if action.is_some() {
-        activate(window.app_handle());
-    }
     state.performance.capture.request(action).await
 }
 
@@ -236,7 +210,6 @@ async fn show_performance_window(app: &AppHandle, restore: bool) -> Result<(), S
     .await
     .map_err(|error| error.to_string())?
     .map_err(|error| error.to_string())?;
-    activity(app, |mode| mode.popout = true);
     popout.launched(generation, &window.as_ref().window());
     performance_window::refresh_appearance(app);
     Ok(())
