@@ -63,7 +63,7 @@ connected, revoke, maintenance tools, updates, and autostart.
 
 ## Hybrid post-quantum key exchange
 
-CEC Support uses [AllMyStuff v0.5.0](https://github.com/mrjeeves/AllMyStuff/tree/v0.5.0)
+CEC Support 0.3.0 uses [AllMyStuff v0.5.0](https://github.com/mrjeeves/AllMyStuff/tree/v0.5.0)
 and [MyOwnMesh v0.4.0](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.0).
 On compatible desktop connections, MyOwnMesh combines X25519 and ML-KEM-768
 in a TLS 1.3 handshake on the ordered WebRTC data channel. This helps protect
