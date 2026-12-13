@@ -2483,7 +2483,7 @@ async fn component_status(state: State<'_, AppState>) -> Result<Value, String> {
     let mut rows = vec![
         json!({ "id": "cec", "label": "CEC Support", "current": app_version, "pinned": app_version, "detail": "Running desktop app" }),
         json!({ "id": "allmystuff", "label": "AllMyStuff Serve", "current": node.as_ref().and_then(|v| v.get("version")), "pinned": allmystuff_pin, "detail": "Shared remote-control and support backend" }),
-        json!({ "id": "myownmesh", "label": "MyOwnMesh Serve", "current": mesh.as_ref().and_then(|v| v.get("version")), "pinned": myownmesh_pin, "detail": "Running mesh transport daemon" }),
+        json!({ "id": "myownmesh", "label": "MyOwnMesh Serve", "current": mesh.as_ref().and_then(|v| v.get("version")), "pinned": myownmesh_pin, "detail": "Hybrid post-quantum key exchange requires MyOwnMesh 0.4.0 or later on both desktops." }),
         json!({ "id": "amst", "label": "AMSTerm", "current": amst, "pinned": allmystuff_pin, "detail": "Bundled administrator terminal helper" }),
     ];
     // Crucible is a Windows-only tool. Omitting it elsewhere is important now
