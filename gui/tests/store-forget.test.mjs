@@ -18,6 +18,7 @@ before(async () => {
   server = await createServer({
     root,
     configFile: false,
+    cacheDir: "node_modules/.vite-tests/store-forget",
     logLevel: "silent",
     plugins: [
       svelte({ configFile: false, compilerOptions: { runes: true } }),

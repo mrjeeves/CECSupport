@@ -18,6 +18,11 @@
   const thread = $derived(store.chatThread(peer));
   const name = $derived(store.chatPeerName(peer));
   const connected = $derived(store.isConnectedTo(peer));
+  const access = $derived(store.accessRows.find((row) => row.key === peer));
+  const status = $derived(access?.viewing?.screen
+    ? (access.viewing.control ? "Controlling your screen" : "Viewing your screen")
+    : !connected ? "Not connected right now"
+    : access?.live?.state === "connecting" ? "Connecting…" : "Connected to chat");
   // A close affordance only when this isn't the technician who's actively on the
   // session — you can't dismiss the chat with whoever is on your screen (it's
   // the only way to talk to them), but you can step back out of an earlier
@@ -30,6 +35,22 @@
   async function scrollToEnd(): Promise<void> {
     await tick();
     if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
+  }
+
+  // Wrapping changes as the window narrows. Follow the latest reply unless
+  // the customer has deliberately scrolled back through the conversation.
+  function followResize(el: HTMLDivElement) {
+    let atEnd = true;
+    const track = () => { atEnd = el.scrollHeight - el.clientHeight - el.scrollTop < 2; };
+    const observer = new ResizeObserver(() => {
+      if (atEnd) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    el.addEventListener("scroll", track);
+    return { destroy() {
+      observer.disconnect();
+      el.removeEventListener("scroll", track);
+    } };
   }
 
   // Stick to the newest line as the thread grows, and keep it marked read while
@@ -73,7 +94,7 @@
     <span class="dot" class:online={connected} aria-hidden="true"></span>
     <div class="who">
       <div class="name">{name}</div>
-      <div class="sub">{connected ? "Connected. You can chat now" : "Not connected right now"}</div>
+      <div class="sub" class:sharing={access?.viewing?.screen} role="status">{status}</div>
     </div>
     {#if canClose}
       <button class="close" aria-label="Close chat" title="Close chat" onclick={() => store.closeChat()}>
@@ -84,7 +105,7 @@
     {/if}
   </header>
 
-  <div class="thread" bind:this={threadEl}>
+  <div class="thread" bind:this={threadEl} use:followResize>
     {#if thread.length === 0}
       <div class="empty">
         <p>No messages yet.</p>
@@ -110,7 +131,8 @@
     <textarea
       class="input"
       rows="1"
-      placeholder={connected ? "Message your technician…  (Enter to send)" : "Chat opens when a technician connects"}
+      aria-label="Message your technician"
+      placeholder={connected ? "Message your technician…" : "Chat is offline"}
       disabled={!connected}
       bind:value={draft}
       onkeydown={onKey}
@@ -170,6 +192,7 @@
     font-size: 0.78rem;
     color: var(--ink-soft);
   }
+  .sub.sharing { color: var(--ok); font-weight: 600; }
   .close {
     flex: 0 0 auto;
     display: inline-flex;
@@ -249,7 +272,7 @@
   .ts {
     flex: 0 0 auto;
     font-size: 0.66rem;
-    color: var(--ink-faint);
+    color: var(--ink-soft);
     align-self: flex-end;
   }
 
@@ -263,6 +286,7 @@
   }
   .input {
     flex: 1 1 auto;
+    min-width: 0;
     resize: none;
     max-height: 7rem;
     font: inherit;
@@ -288,8 +312,8 @@
     font-weight: 700;
     font-size: 0.9rem;
     padding: 0.55rem 1rem;
-    color: var(--accent-ink);
-    background: var(--accent);
+    color: var(--bg);
+    background: var(--accent-ink);
     border: none;
     border-radius: var(--r-pill);
     cursor: pointer;

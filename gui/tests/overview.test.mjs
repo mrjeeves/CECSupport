@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+
+let server, store, render, StartScreen, AccessList;
+before(async () => {
+  server = await createServer({
+    root: fileURLToPath(new URL("../", import.meta.url)),
+    configFile: false,
+    // SSR and the running webview must never share the optimized Svelte entry.
+    cacheDir: "node_modules/.vite-tests/overview",
+    plugins: [svelte({ configFile: false, compilerOptions: { runes: true } })],
+    server: { middlewareMode: true, watch: null, ws: false },
+  });
+  ({ store } = await server.ssrLoadModule("/src/store.svelte.ts"));
+  ({ render } = await server.ssrLoadModule("svelte/server"));
+  // Exercise the two customer-facing surfaces before CI syncs the AMS tools.
+  ({ default: StartScreen } = await server.ssrLoadModule("/src/ui/StartScreen.svelte"));
+  ({ default: AccessList } = await server.ssrLoadModule("/src/ui/AccessList.svelte"));
+});
+after(async () => {
+  store?.destroy();
+  await server?.close();
+});
+
+function overview() {
+  return render(StartScreen).body + render(AccessList).body;
+}
+
+test("the support number gives way to chat, with screen status tied to the viewing event", () => {
+  store.status = { number: "123456789" };
+  assert.match(overview(), /Copy support number 123 456 789/);
+  store.sessions = {
+    current: { session_id: "current", state: "active", tech: "alex-AB123", agent_name: "Alex" },
+  };
+  store.activeChatPeer = "alex";
+  const chatting = overview();
+  assert.doesNotMatch(chatting, /Copy support number|[Vv]iewing your screen|[Cc]ontrolling your screen/);
+  assert.match(chatting, /Chat with Alex/);
+  store.viewing = { alex: { screen: true, control: false } };
+  assert.match(overview(), /Viewing your screen/);
+  store.viewing = { alex: { screen: true, control: true } };
+  const sharing = overview();
+  assert.equal(sharing.match(/Controlling your screen/g)?.length, 1);
+  assert.match(sharing, /Disconnect &amp; forget/);
+  store.viewing = {};
+  assert.doesNotMatch(overview(), /Controlling your screen/);
+});

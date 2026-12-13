@@ -1,112 +1,43 @@
 <script lang="ts">
-  // CEC's contact points — how an ask becomes a conversation. Lives at the
-  // top of the right-hand rail, always: the space is there, and the phone
-  // number is useful before, during, and after an ask. The identity pair we
-  // match on (Support Number + computer name) heads the spec card beneath,
-  // so this card is purely "how to reach us".
-  import { openTiktok, openAllmystuffWorks } from "../tauri";
+  import { openTiktok } from "../tauri";
 </script>
 
-<section class="card contact" aria-label="How to reach CEC">
-  <div class="li">
-    <span class="k">Call us</span>
-    <span class="v strong">713.309.6361</span>
+<div class="contact" aria-label="CEC contact information">
+  <div class="phone">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+      <path d="M7 3H4a2 2 0 0 0-2 2c.8 9.3 7.7 16.2 17 17a2 2 0 0 0 2-2v-3l-5-2.5-2.5 2a16 16 0 0 1-6-6l2-2.5Z"/>
+    </svg>
+    <span>Call CEC</span>
+    <strong>713.309.6361</strong>
   </div>
-  <div class="li">
-    <span class="k">Catch us live</span>
-    <button class="link" onclick={() => openTiktok()}>
-      tiktok.com/@criticalerrorcomputing
-    </button>
-  </div>
-  <!-- One short line each; the fuller explanation rides the tooltip. -->
-  <p
-    class="note"
-    title="We'll match you by the name and Support Number shown on your computer's card."
-  >
-    New to CEC? Call us or hop on the live.
-  </p>
-
-  <div class="promo">
-    <button
-      class="promo-link"
-      title="CEC Support runs on the AllMyStuff system to connect and show your screen. AllMyStuff.works gives you that same access to your own machines, anywhere."
-      onclick={() => openAllmystuffWorks()}
-    >
-      Powered by <strong>AllMyStuff</strong>. Get it at AllMyStuff.works →
-    </button>
-  </div>
-</section>
+  <button onclick={() => openTiktok()} aria-label="Watch CEC on TikTok" title="tiktok.com/@criticalerrorcomputing">
+    Watch on TikTok <span aria-hidden="true">↗</span>
+  </button>
+</div>
 
 <style>
   .contact {
-    width: 100%;
-    max-width: 30rem;
-    text-align: left;
-    padding: 0.8rem 1rem;
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-  .li {
-    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
+    gap: 0.35rem 0.85rem;
+    padding: 0.6rem clamp(1rem, 4.7cqi, 1.55rem);
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    background: color-mix(in oklab, var(--bg) 37%, transparent);
   }
-  .k {
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--ink-faint);
-    white-space: nowrap;
+  .phone { display: flex; align-items: center; gap: 0.45rem; }
+  .phone svg { color: var(--accent-ink); }
+  .phone span { color: var(--ink-soft); font-size: 0.78rem; }
+  .phone strong { color: var(--ink); font-size: 0.91rem; font-variant-numeric: tabular-nums; }
+  button {
+    padding: 0.22rem 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent-ink);
+    font-size: 0.78rem;
   }
-  .v.strong {
-    font-size: 0.95rem;
-    font-weight: 700;
-  }
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    font-size: 0.85rem;
-    color: var(--accent);
-    text-decoration: underline;
-    cursor: pointer;
-    overflow-wrap: anywhere;
-    text-align: right;
-  }
-  .note {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--ink-faint);
-    line-height: 1.45;
-  }
-
-  .promo {
-    margin-top: 0.3rem;
-    padding-top: 0.7rem;
-    border-top: 1px solid var(--line, rgba(128, 128, 128, 0.25));
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-  .promo-link strong {
-    color: var(--ink, inherit);
-    font-weight: 700;
-  }
-  .promo-link {
-    align-self: flex-start;
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: var(--accent);
-    text-decoration: underline;
-    cursor: pointer;
-    text-align: left;
-  }
+  button:hover { text-decoration: underline; }
+  button span { margin-left: 0.15rem; }
 </style>

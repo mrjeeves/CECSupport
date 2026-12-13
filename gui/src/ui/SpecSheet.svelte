@@ -106,7 +106,15 @@
 {/if}
 {#if specs}
   <section class="card sheet" aria-label="Computer specifications">
-    <h3 class="title">{title}</h3>
+    <header class="identity">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/>
+      </svg>
+      <div>
+        <h2 class="title">{title}</h2>
+        <p class="os">{specs.os}</p>
+      </div>
+    </header>
     <div class="grid">
       <span class="k">CPU</span>
       <span class="v">{cpuLine}</span>
@@ -154,7 +162,7 @@
             <span class="disk-name" title={d.name}>
               {d.mount || d.name}{d.removable ? " (removable)" : ""}
             </span>
-            <span class="disk-size">{gb(used)} / {gb(d.total_bytes)}</span>
+            <span class="disk-size">{gb(used)} used / {gb(d.total_bytes)}</span>
             <span class="bar" aria-hidden="true">
               <span
                 class="fill"
@@ -170,18 +178,17 @@
          30s cadence made the one "live" number look stuck. The scan still
          collects them (see `temps` below, and machine_temps in the node),
          so re-enabling is just restoring this block. -->
-    <p class="os">{specs.os}</p>
   </section>
 {/if}
 
 <style>
   .sheet {
+    align-self: start;
     width: 100%;
-    max-width: 30rem;
-    padding: 1.1rem 1.3rem 1rem;
+    padding: 0.92rem 1.13rem 1rem;
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
+    gap: 0.55rem;
   }
   .sheet.pending {
     align-items: center;
@@ -216,12 +223,17 @@
     margin: 0;
     font-size: 1rem;
     font-weight: 700;
+    overflow-wrap: anywhere;
   }
+  .identity { display: flex; align-items: flex-start; gap: 0.55rem; padding-bottom: 0.55rem; border-bottom: 1px solid var(--line); }
+  .identity svg { flex: none; color: #9acbff; }
+  .identity .title { line-height: 1.28; }
   .grid {
     display: grid;
     grid-template-columns: auto 1fr;
     column-gap: 0.9rem;
-    row-gap: 0.35rem;
+    row-gap: 0.3rem;
+    line-height: 1.35;
     align-items: baseline;
   }
   .k {
@@ -229,7 +241,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--ink-faint);
+    color: var(--ink-soft);
   }
   .v {
     font-size: 0.88rem;
@@ -258,36 +270,28 @@
   }
   .gpu-detail-key {
     font-weight: 700;
-    color: var(--ink-faint);
+    color: var(--ink-soft);
   }
   .gpu-detail.problem,
   .gpu-detail.problem .gpu-detail-key {
-    color: var(--danger);
+    color: #ffa0af;
   }
   .gpu-detail.problem {
     cursor: help;
-    animation: problem-breathe 3.8s ease-in-out infinite;
-  }
-  @keyframes problem-breathe {
-    0%, 100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.55;
-    }
   }
 
   .disks {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.55rem;
     border-top: 1px solid var(--line);
-    padding-top: 0.6rem;
+    padding-top: 0.52rem;
   }
   .disk {
     display: grid;
-    grid-template-columns: 1fr auto;
-    row-gap: 0.2rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.6rem;
+    line-height: 1.3;
     align-items: baseline;
   }
   .disk-name {
@@ -304,27 +308,22 @@
   }
   .bar {
     grid-column: 1 / -1;
-    height: 0.35rem;
+    height: 0.37rem;
     border-radius: 999px;
-    background: var(--surface);
-    border: 1px solid var(--line);
+    background: var(--line);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: linear-gradient(90deg, #aa88ff, #ff54b3);
     border-radius: inherit;
   }
 
   .os {
-    margin: 0;
-    font-size: 0.72rem;
-    color: var(--ink-faint);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .gpu-detail.problem {
-      animation: none;
-    }
+    margin: 0.1rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    color: var(--ink-soft);
   }
 </style>

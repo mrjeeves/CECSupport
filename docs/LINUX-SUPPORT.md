@@ -46,7 +46,7 @@ release bundle is complete.
 
 ## Upstream pins and release order
 
-The AllMyStuff release selected by `.allmystuff-rev` must match all three
+The AllMyStuff release selected by `.allmystuff-rev` must match all five
 AllMyStuff git dependencies in `gui/src-tauri/Cargo.toml`. Its Linux assets
 must include `allmystuff-serve-linux-<arch>.tar.gz` and
 `amst-linux-<arch>.tar.gz`, each with its published `.sha256`. The MyOwnMesh
@@ -69,7 +69,7 @@ For the Linux rollout:
 
 1. Verify that AllMyStuff v0.2.123 or a newer release containing the
    Linux/Wayland fixes has published its assets for both architectures.
-2. Update `.allmystuff-rev` and all three Rust dependency tags together, run
+2. Update `.allmystuff-rev` and all five Rust dependency tags together, run
    `just pin-locks`, and commit the matching GUI Cargo lockfile.
 3. Run CI with the published pins. Linux jobs must compile/test the backend
    and build complete bundles with required sidecars for both architectures.

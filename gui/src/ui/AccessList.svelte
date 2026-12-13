@@ -1,11 +1,4 @@
 <script lang="ts">
-  // "Who can connect to your computer" — the single place standing access AND
-  // live connection state show. Each row is a technician: their grant, a
-  // status dot (above Forget) for whether they're connected right now, and a
-  // green "Viewing your screen" chip that breathes while a session is live.
-  // Forget is the one kill-switch: it disconnects them and removes their
-  // access in the same tap (the old separate banner + Disconnect button are
-  // gone — this list is where the truth lives now).
   import { store } from "../store.svelte";
   import { grantScope } from "../types";
   import type { AccessRow, ApprovalScope, Grant } from "../types";
@@ -22,6 +15,8 @@
     "Tap Chat to message a technician. Forget disconnects them and removes " +
     "their access right away. They'll have to ask you again next time.";
   let helpOpen = $state(false);
+  // Put live connections above saved access, even when a session precedes its grant.
+  const rows = $derived(store.accessRows.sort((a, b) => Number(!!b.live) - Number(!!a.live)));
 
   function remaining(g: Grant): string | null {
     if (g.expires_at == null) return null;
@@ -52,10 +47,13 @@
   };
 </script>
 
-{#if store.accessRows.length > 0}
-  <section class="access card">
-    <header class="head">
-      <h3>Who can connect to your computer</h3>
+<section class="access card" aria-labelledby="access-heading">
+  <header class="head">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>
+    </svg>
+    <h2 id="access-heading">Support access</h2>
+    {#if rows.length > 0}
       <button
         class="help"
         title={HELP_TEXT}
@@ -63,17 +61,35 @@
         aria-expanded={helpOpen}
         onclick={() => (helpOpen = !helpOpen)}
       >?</button>
-    </header>
+    {/if}
+  </header>
+  {#if rows.length > 0}
     {#if helpOpen}
       <p class="help-pop">{HELP_TEXT}</p>
     {/if}
     <ul>
-      {#each store.accessRows as r (r.key)}
+      {#each rows as r (r.key)}
         {@const dot = dotState(r)}
         <li>
           <div class="info">
             <div class="who">
+              <span class="dot {dot}" role="img" title={dotTitle[dot]} aria-label={dotTitle[dot]}></span>
               <span class="agent-name">{r.agent_name}</span>
+            </div>
+            <span class="meta">
+              {r.grant ? scopeLabel[grantScope(r.grant)] : scopeLabel.once} · {access(r)}
+              {#if r.grant && remaining(r.grant)}
+                <span class="chip warn">{remaining(r.grant)}</span>
+              {/if}
+            </span>
+            {#if r.viewing?.screen && store.activeChatPeer !== r.key}
+              <span class="chip ok viewing">
+                {r.viewing.control ? "Controlling your screen" : "Viewing your screen"}
+              </span>
+            {/if}
+          </div>
+          <div class="side">
+            {#if store.activeChatPeer !== r.key}
               <button
                 class="btn small chat"
                 onclick={() => store.openChat(r.technician)}
@@ -89,50 +105,35 @@
                   </span>
                 {/if}
               </button>
-            </div>
-            <span class="meta">
-              {r.grant ? scopeLabel[grantScope(r.grant)] : scopeLabel.once} · {access(r)}
-              {#if r.grant && remaining(r.grant)}
-                <span class="chip warn">{remaining(r.grant)}</span>
-              {/if}
-              {#if r.viewing?.screen}
-                <!-- Keyed on what their routes actually carry (the node's
-                     cec://viewing), not on the session: the session outlives
-                     the console (chat rides it), so "connected" alone must
-                     not read as "viewing". Closing the console clears this
-                     within a couple of seconds. -->
-                <span class="chip ok viewing">
-                  {r.viewing.control ? "Controlling your screen" : "Viewing your screen"}
-                </span>
-              {/if}
-            </span>
-          </div>
-          <div class="side">
-            <span class="dot {dot}" role="img" title={dotTitle[dot]} aria-label={dotTitle[dot]}></span>
-            <button class="btn small danger" onclick={() => void store.forget(r.technician)}>
-              Forget
+            {/if}
+            <button class="btn small danger" title="Disconnect and remove permission to reconnect" onclick={() => void store.forget(r.technician)}>
+              {r.live ? "Disconnect & forget" : "Forget"}
             </button>
           </div>
         </li>
       {/each}
     </ul>
-  </section>
-{/if}
+  {:else}
+    <p class="empty">{store.online ? "No active sessions or saved approvals listed." : "Waiting for CEC Support to connect…"}</p>
+  {/if}
+</section>
 
 <style>
   .access {
     width: 100%;
-    max-width: 30rem;
-    padding: 1.1rem 1.2rem;
+    padding: 1rem 1.13rem;
   }
+  .empty { margin: 0; color: var(--ink-soft); font-size: 0.86rem; }
   .head {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin: 0 0 0.7rem;
+    margin: 0 0 0.5rem;
   }
-  h3 {
+  .head svg { color: #87dfc6; }
+  h2 {
     margin: 0;
+    line-height: 1.35;
     font-size: 1rem;
     flex: 1 1 auto;
   }
@@ -181,11 +182,9 @@
   li {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.6rem 0.7rem;
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-    background: var(--surface-2);
+    gap: 0.55rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--line);
   }
   .info {
     flex: 1 1 auto;
@@ -230,8 +229,8 @@
     font-size: 0.7rem;
     font-weight: 700;
     line-height: 1;
-    color: var(--accent-ink);
-    background: var(--accent);
+    color: var(--bg);
+    background: var(--accent-ink);
     border-radius: var(--r-pill);
   }
   .meta {
@@ -242,26 +241,25 @@
     font-size: 0.85rem;
     color: var(--ink-soft);
   }
-  /* The live chip: green, breathing slowly while they're on your screen. */
+  /* A chat can outlive screen sharing. Only the viewing event confirms it. */
   .chip.viewing {
-    animation: viewing-pulse 2.8s ease-in-out infinite;
+    align-self: flex-start;
   }
-  @keyframes viewing-pulse {
-    50% {
-      opacity: 0.6;
-    }
-  }
-  /* The connection column: status dot sitting above the one kill-switch. */
   .side {
     flex: 0 0 auto;
     display: flex;
-    flex-direction: column;
     align-items: center;
     gap: 0.4rem;
   }
+  .side .btn { padding: 0.38rem 0.58rem; font-size: 0.79rem; }
+  .side .danger { color: #ff9caa; }
+  @container overview (max-width: 51rem) {
+    .side { flex-direction: column; max-width: 7rem; }
+  }
   .dot {
-    width: 0.7rem;
-    height: 0.7rem;
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
     border-radius: 50%;
     background: transparent;
     border: 1px solid var(--line-strong);
@@ -283,7 +281,6 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .chip.viewing,
     .dot.connecting {
       animation: none;
     }
