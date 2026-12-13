@@ -14,6 +14,31 @@ pub(crate) struct Performance {
     capture: traffic_capture::Control,
 }
 
+pub(crate) fn secondary_builder<'a>(
+    app: &'a AppHandle,
+    label: &str,
+    entry: &str,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let frame = app.state::<crate::window_frame::Frame>();
+    let builder =
+        tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(entry.into()))
+            .decorations(frame.decorations());
+    #[cfg(target_os = "macos")]
+    if frame.custom() {
+        // Performance has an integrated toolbar. Toolbox uses the slim AMS bar.
+        let inset = if label == monitor::WINDOW_LABEL {
+            18.0
+        } else {
+            13.0
+        };
+        return builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .traffic_light_position(tauri::LogicalPosition::new(12.0, inset));
+    }
+    builder
+}
+
 pub(crate) fn start(
     app: &AppHandle,
     node: Arc<NodeClient>,
@@ -178,16 +203,12 @@ async fn show_performance_window(app: &AppHandle, restore: bool) -> Result<(), S
     };
     let builder_app = app.clone();
     let window = tauri::async_runtime::spawn_blocking(move || {
-        let builder = tauri::WebviewWindowBuilder::new(
-            &builder_app,
-            label,
-            tauri::WebviewUrl::App("index.html?performance".into()),
-        )
-        .title("CEC Support Performance")
-        .inner_size(placement.inner_size.0, placement.inner_size.1)
-        .min_inner_size(300.0, 148.0)
-        .focused(placement.focus)
-        .visible(false);
+        let builder = secondary_builder(&builder_app, label, "index.html?performance")
+            .title("CEC Support Performance")
+            .inner_size(placement.inner_size.0, placement.inner_size.1)
+            .min_inner_size(300.0, 148.0)
+            .focused(placement.focus)
+            .visible(false);
         #[cfg(target_os = "linux")]
         let builder = builder.transparent(true);
         let window = builder.build()?;

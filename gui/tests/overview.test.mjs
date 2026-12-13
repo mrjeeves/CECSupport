@@ -29,6 +29,23 @@ function overview() {
   return render(StartScreen).body + render(AccessList).body;
 }
 
+test("the next launch remembers the title bar choice and rolls back a failed save", async (t) => {
+  const invoke = t.mock.fn(async (command, args) => {
+    assert.equal(command, "set_system_title_bars");
+    if (!args.enabled) throw new Error("Read-only preferences");
+  });
+  globalThis.window = { __TAURI_INTERNALS__: { invoke } };
+  t.after(() => { delete globalThis.window; });
+  assert.equal(store.nextSystemTitleBars, null);
+  await store.saveTitleBars(true);
+  assert.equal(store.nextSystemTitleBars, true);
+  await store.saveTitleBars(false);
+  assert.equal(store.nextSystemTitleBars, true);
+  assert.equal(store.savingTitleBars, false);
+  assert.match(store.toast, /Read-only preferences/);
+  assert.equal(invoke.mock.callCount(), 2);
+});
+
 test("the support number gives way to chat, with screen status tied to the viewing event", () => {
   store.status = { number: "123456789" };
   assert.match(overview(), /Copy support number 123 456 789/);

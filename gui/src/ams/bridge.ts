@@ -1,14 +1,23 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isTauri } from "../tauri";
 import type {
   PerformanceHistory, PerformanceObservation, PerformanceAppearance, PerformanceSampling, PerformanceSamplingSnapshot,
   PerformanceTemperature, TemperatureObservation, TrafficCaptureStatus,
 } from "./upstream/performance";
 
-export { isTauri } from "../tauri";
+export { isTauri };
 export const isMobile = () => false;
-export const setWindowTitle = (title: string) => getCurrentWindow().setTitle(title);
+export async function setWindowTitle(title: string) {
+  if (!isTauri()) return;
+  try {
+    await getCurrentWindow().setTitle(title);
+    window.dispatchEvent(new CustomEvent("allmystuff:window-title", { detail: title }));
+  } catch (error) {
+    console.warn("Could not set window title", error);
+  }
+}
 export const openExternal = (url: string) => invoke<void>("open_toolbox_reference", { url });
 export const openPerformanceWindow = () => invoke<void>("open_performance_window");
 export const resizePerformanceWindow = (compact: boolean) => invoke<void>("resize_performance_window", { compact });

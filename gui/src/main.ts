@@ -1,8 +1,6 @@
 import { mount } from "svelte";
-import App from "./ui/App.svelte";
-import LegacyToolboxWindow from "./ui/ToolboxWindow.svelte";
-import ToolboxHost from "./ams/ToolboxHost.svelte";
-import PerformancePopoutHost from "./ams/PerformancePopoutHost.svelte";
+import WindowHost from "./ui/WindowHost.svelte";
+import { frame } from "./ams/upstream/window-frame.svelte";
 import "./app.css";
 
 // Surface uncaught errors *in the window itself*. A blank webview otherwise
@@ -14,6 +12,11 @@ function showFatal(label: string, err: unknown): void {
     err instanceof Error ? `${err.name}: ${err.message}\n\n${err.stack ?? ""}` : String(err);
   let el = document.getElementById("fatal-overlay");
   if (!el) {
+    // Keep native controls available if the renderer can't draw the header.
+    if (frame.custom) {
+      void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+        getCurrentWindow().setDecorations(true)).catch(console.warn);
+    }
     el = document.createElement("pre");
     el.id = "fatal-overlay";
     el.style.cssText =
@@ -32,12 +35,7 @@ window.addEventListener("unhandledrejection", (e) =>
 
 let app: ReturnType<typeof mount> | undefined;
 try {
-  const surface = new URLSearchParams(window.location.search);
-  const Root = surface.has("ams-toolbox") ? ToolboxHost
-    : surface.has("toolbox") ? LegacyToolboxWindow
-    : surface.has("performance") ? PerformancePopoutHost
-    : App;
-  app = mount(Root, { target: document.getElementById("app")! });
+  app = mount(WindowHost, { target: document.getElementById("app")! });
 } catch (e) {
   showFatal("App mount failed", e);
   throw e;

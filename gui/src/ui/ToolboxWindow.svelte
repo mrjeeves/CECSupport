@@ -427,8 +427,8 @@
 
 <style>
   .toolbox-shell {
-    height: 100vh;
-    height: 100dvh;
+    height: calc(100vh - var(--title-inset, 0px));
+    height: calc(100dvh - var(--title-inset, 0px));
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     overflow: hidden;

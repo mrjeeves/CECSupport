@@ -50,23 +50,23 @@ mod gpu_diagnostics;
 mod performance_monitor;
 #[allow(dead_code)]
 mod performance_settings {
-    include!("../../src/ams/upstream/native/performance_settings.rs");
-
     pub(crate) fn cec_store() -> Store {
         Store::load_from(
             crate::gui_settings_path().map(|path| path.with_file_name("performance.json")),
         )
     }
+
+    include!("../../src/ams/upstream/native/performance_settings.rs");
 }
 #[allow(dead_code)]
 mod performance_window {
-    include!("../../src/ams/upstream/native/performance_window.rs");
-
     pub(crate) fn cec_store() -> PerformanceWindow {
         PerformanceWindow::load_from(
             crate::gui_settings_path().map(|path| path.with_file_name("performance-window.json")),
         )
     }
+
+    include!("../../src/ams/upstream/native/performance_window.rs");
 }
 // AMS places consoles and the popout with the same monitor-aware geometry.
 // This host only constructs the performance placement.
@@ -80,9 +80,12 @@ mod secondary_window;
 mod toolbox_linux;
 #[path = "../../src/ams/upstream/native/traffic_capture.rs"]
 mod traffic_capture;
-#[allow(dead_code)]
+// The pinned AMS module also defines defaults for its own tray behavior.
+#[allow(dead_code, clippy::derivable_impls)]
 #[path = "../../src/ams/upstream/native/window_behavior.rs"]
 mod window_behavior;
+#[path = "../../src/ams/upstream/native/window_frame.rs"]
+mod window_frame;
 mod workspaces;
 
 /// The AllMyStuff version this build pins its bundled `allmystuff-serve` at,
@@ -205,6 +208,9 @@ struct GuiSettings {
     /// Opt-in: closing the window hides to the tray instead of quitting.
     #[serde(default)]
     keep_background: bool,
+    /// Use a separate OS title bar for all windows on the next launch.
+    #[serde(default)]
+    system_title_bars: bool,
     /// The autostart policy. `None` = a settings file from before this choice
     /// existed; migrated once at startup (see the setup block) to `Always` for
     /// a user who already had run-on-boot on, else the `WhileGranted` default.
@@ -224,16 +230,15 @@ fn load_gui_settings() -> GuiSettings {
         .unwrap_or_default()
 }
 
-fn save_gui_settings(s: &GuiSettings) {
-    let Some(path) = gui_settings_path() else {
-        return;
-    };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Ok(bytes) = serde_json::to_vec_pretty(s) {
-        let _ = std::fs::write(&path, bytes);
-    }
+fn save_gui_settings(s: &GuiSettings) -> Result<(), String> {
+    window_behavior::persist(gui_settings_path().as_deref(), s).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn set_system_title_bars(enabled: bool) -> Result<(), String> {
+    let mut settings = load_gui_settings();
+    settings.system_title_bars = enabled;
+    save_gui_settings(&settings)
 }
 
 // ---------------------------------------------------------------------------
@@ -675,13 +680,12 @@ async fn open_toolbox(app: tauri::AppHandle, state: State<'_, AppState>) -> Resu
         }
         Err(error) => return Err(error.to_string()),
     };
-    let builder =
-        tauri::WebviewWindowBuilder::new(&app, "toolbox", tauri::WebviewUrl::App(entry.into()))
-            .title("CEC Support Toolbox")
-            .inner_size(1040.0, 760.0)
-            .min_inner_size(680.0, 520.0)
-            .resizable(true)
-            .center();
+    let builder = workspaces::secondary_builder(&app, "toolbox", entry)
+        .title("CEC Support Toolbox")
+        .inner_size(1040.0, 760.0)
+        .min_inner_size(680.0, 520.0)
+        .resizable(true)
+        .center();
     builder.build().map(|_| ()).map_err(|e| e.to_string())
 }
 
@@ -2068,7 +2072,7 @@ fn autostart_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
     let mut s = load_gui_settings();
     if !s.autostart_decided {
         s.autostart_decided = true;
-        save_gui_settings(&s);
+        let _ = save_gui_settings(&s);
     }
     Ok(mgr.is_enabled().unwrap_or(enabled))
 }
@@ -2096,7 +2100,7 @@ async fn autostart_mode_set(
     let mut s = load_gui_settings();
     s.autostart_mode = Some(mode);
     s.autostart_decided = true;
-    save_gui_settings(&s);
+    let _ = save_gui_settings(&s);
     reconcile_autostart(&app, &state.node).await;
     Ok(())
 }
@@ -2178,7 +2182,7 @@ fn background_set(state: State<'_, AppState>, enabled: bool) -> bool {
         .store(enabled, std::sync::atomic::Ordering::Relaxed);
     let mut s = load_gui_settings();
     s.keep_background = enabled;
-    save_gui_settings(&s);
+    let _ = save_gui_settings(&s);
     enabled
 }
 
@@ -2784,7 +2788,16 @@ async fn wait_for_node() -> bool {
 }
 
 fn run_gui() -> ExitCode {
+    // All windows in this process use the same frame, even if the preference
+    // changes before a popout is opened or restored.
+    let frame = window_frame::Frame::new(load_gui_settings().system_title_bars);
+    let mut context = tauri::generate_context!();
+    for window in &mut context.config_mut().app.windows {
+        frame.configure_main(window);
+    }
     tauri::Builder::default()
+        .append_invoke_initialization_script(frame.init_script())
+        .manage(frame)
         // One running copy: a second launch hands off to the first and exits,
         // instead of standing up a rival client fighting over the node socket.
         // Must be registered before any other plugin.
@@ -2858,6 +2871,9 @@ fn run_gui() -> ExitCode {
             autostart_set,
             background_get,
             background_set,
+            set_system_title_bars,
+            #[cfg(windows)]
+            window_frame::titlebar_event,
             update_status,
             component_status,
             component_repair,
@@ -2911,7 +2927,7 @@ fn run_gui() -> ExitCode {
                     AutostartMode::WhileGranted
                 });
                 settings.autostart_decided = true;
-                save_gui_settings(&settings);
+                let _ = save_gui_settings(&settings);
             }
             // The window is created hidden (tauri.conf `visible: false`) so a
             // start-minimized login-item launch never flashes; reveal it now
@@ -3049,7 +3065,7 @@ fn run_gui() -> ExitCode {
             }));
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building the CEC Support GUI")
         .run(|app, event| {
             if matches!(event, RunEvent::Ready | RunEvent::Resumed) {
@@ -3602,6 +3618,19 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_settings_get_integrated_controls_and_remember_the_override() {
+        let mut settings: GuiSettings =
+            serde_json::from_str(r#"{"keep_background":true,"autostart_mode":"off"}"#).unwrap();
+        assert!(!settings.system_title_bars);
+        settings.system_title_bars = true;
+        let saved: GuiSettings =
+            serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
+        assert!(saved.keep_background);
+        assert!(matches!(saved.autostart_mode, Some(AutostartMode::Off)));
+        assert!(!window_frame::Frame::new(saved.system_title_bars).custom());
+    }
 
     #[test]
     fn canonical_scope_accepts_the_three_choices() {

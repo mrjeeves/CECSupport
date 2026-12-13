@@ -18,6 +18,7 @@ import {
   type AutostartMode,
   backgroundGet,
   backgroundSet,
+  setSystemTitleBars,
   cecApprove,
   cecChatHistory,
   cecChatSend,
@@ -305,6 +306,9 @@ class CecStore {
   /** Opt-in: closing the window keeps the app in the tray. Off by default —
    *  the close button really quits. */
   keepBackground = $state(false);
+  // Until edited, the native launch configuration supplies the preference.
+  nextSystemTitleBars = $state<boolean | null>(null);
+  savingTitleBars = $state(false);
   /** Unix seconds, re-read each second so expiry countdowns tick. */
   now = $state(Math.floor(Date.now() / 1000));
   view = $state<"start" | "settings" | "performance">("start");
@@ -1142,6 +1146,21 @@ class CecStore {
 
   async setKeepBackground(on: boolean): Promise<void> {
     this.keepBackground = await backgroundSet(on);
+  }
+
+  async saveTitleBars(enabled: boolean): Promise<void> {
+    if (this.savingTitleBars) return;
+    this.savingTitleBars = true;
+    const previous = this.nextSystemTitleBars;
+    this.nextSystemTitleBars = enabled;
+    try {
+      await setSystemTitleBars(enabled);
+    } catch (error) {
+      this.nextSystemTitleBars = previous;
+      this.notify(`Couldn't save the title bar setting: ${errMsg(error)}`);
+    } finally {
+      this.savingTitleBars = false;
+    }
   }
 
   // ---- KVM & claiming ("KVM and Claiming" card) ------------------------

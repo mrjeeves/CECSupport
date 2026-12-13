@@ -654,6 +654,10 @@ export async function backgroundGet(): Promise<boolean> {
   return r ?? false;
 }
 
+export function setSystemTitleBars(enabled: boolean): Promise<void> {
+  return mustInvoke("set_system_title_bars", { enabled });
+}
+
 /** Flip keep-running-in-background. Returns the resulting state. */
 export async function backgroundSet(enabled: boolean): Promise<boolean> {
   const r = await tryInvoke<boolean>("background_set", { enabled });
