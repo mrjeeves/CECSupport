@@ -546,15 +546,6 @@ class CecStore {
     return rows;
   }
 
-  /** Whether a support engagement is underway: a
-   *  technician is connected (or connecting), or standing grants exist. Drives
-   *  where the KVM & Claiming card sits — the right rail during an engagement
-   *  (the left column is busy with the session), the bottom of the quiet left
-   *  column otherwise. */
-  get engaged(): boolean {
-    return this.liveSessions.length > 0 || this.grants.length > 0;
-  }
-
   /** A friendly display name for a technician peer (canonical id): the live
    *  session's Agent Name if connected, else the standing grant's, else a
    *  generic label. */

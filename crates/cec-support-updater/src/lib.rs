@@ -165,10 +165,7 @@ fn default_channel() -> String {
     "stable".into()
 }
 fn default_auto_apply() -> String {
-    // "Up to minor": patch + minor bumps apply on their own, major waits.
-    // CEC Support sits in front of a customer who is, by definition, not a
-    // technician — the fewer update decisions handed to them, the better.
-    "minor".into()
+    "all".into()
 }
 fn default_interval() -> u32 {
     24
@@ -187,30 +184,92 @@ impl Default for AutoUpdateConfig {
     }
 }
 
-fn load_auto_update() -> AutoUpdateConfig {
-    let Ok(path) = config_path() else {
-        return AutoUpdateConfig::default();
-    };
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return AutoUpdateConfig::default();
-    };
-    let Ok(doc) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return AutoUpdateConfig::default();
-    };
-    serde_json::from_value(doc.get("auto_update").cloned().unwrap_or_default()).unwrap_or_default()
+type UpdateDocument = serde_json::Map<String, serde_json::Value>;
+const ANY_VERSION_MIGRATION: &str = "auto_apply_any_version_v1";
+
+fn read_update_config(path: &Path) -> Result<UpdateDocument> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(UpdateDocument::new()),
+        Err(e) => Err(e.into()),
+    }
 }
 
-fn save_auto_update(au: &AutoUpdateConfig) -> Result<()> {
-    let path = config_path()?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+fn auto_update_from(doc: &UpdateDocument) -> Result<AutoUpdateConfig> {
+    match doc.get("auto_update") {
+        None | Some(serde_json::Value::Null) => Ok(AutoUpdateConfig::default()),
+        Some(v) if v.is_object() => Ok(serde_json::from_value(v.clone())?),
+        Some(_) => Err(Error::msg("auto_update must be an object")),
     }
-    let mut doc: serde_json::Value = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_else(|| serde_json::json!({}));
-    doc["auto_update"] = serde_json::to_value(au)?;
-    std::fs::write(&path, serde_json::to_string_pretty(&doc)?)?;
+}
+
+fn load_auto_update() -> AutoUpdateConfig {
+    config_path()
+        .and_then(|path| read_update_config(&path))
+        .and_then(|doc| auto_update_from(&doc))
+        .unwrap_or_else(|error| {
+            tracing::warn!("self-update preferences unreadable: {error}");
+            // A forced check can still run with automatic updates disabled.
+            AutoUpdateConfig {
+                enabled: false,
+                auto_apply: "none".into(),
+                ..Default::default()
+            }
+        })
+}
+
+/// Desktop startup and explicit settings edits share one transaction. Record
+/// the migration even on a fresh install or if the policy was already "all".
+/// A first settings edit takes precedence over the migration.
+fn update_preferences(edit: Option<UpdatePrefs>) -> Result<()> {
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(updates_dir()?.join("preferences.lock"))?;
+    fs2::FileExt::lock_exclusive(&lock)?;
+    let path = config_path()?;
+    let mut doc = read_update_config(&path)?;
+    let migrated = doc.get(ANY_VERSION_MIGRATION).and_then(|v| v.as_bool()) == Some(true);
+    if migrated && edit.is_none() {
+        return Ok(());
+    }
+    // Validate the existing preferences before editing only the requested keys.
+    // Preserve other settings, including fields introduced by newer builds.
+    auto_update_from(&doc)?;
+    let settings = doc
+        .entry("auto_update")
+        .or_insert_with(|| serde_json::json!({}));
+    let prefs = edit.unwrap_or_default();
+    if let Some(policy) = prefs.auto_apply {
+        settings["auto_apply"] = policy.into();
+    } else if !migrated {
+        settings["auto_apply"] = default_auto_apply().into();
+    }
+    if let Some(value) = prefs.enabled {
+        settings["enabled"] = value.into();
+    }
+    if let Some(value) = prefs.channel {
+        settings["channel"] = value.into();
+    }
+    if let Some(hours) = prefs.check_interval_hours {
+        settings["check_interval_hours"] = hours.max(1).into();
+    }
+    for (key, url) in [
+        ("stable_url", prefs.stable_url),
+        ("beta_url", prefs.beta_url),
+    ] {
+        if let Some(url) = url {
+            settings[key] = serde_json::json!((!url.is_empty()).then_some(url));
+        }
+    }
+    doc.insert(ANY_VERSION_MIGRATION.into(), true.into());
+    // A crash must never leave the policy and its marker out of sync.
+    let mut file = tempfile::NamedTempFile::new_in(home()?)?;
+    serde_json::to_writer_pretty(file.as_file_mut(), &doc)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
 
@@ -486,6 +545,9 @@ fn detect_install_kind_from_path(path_str: &str) -> InstallKind {
 pub fn apply_pending_desktop_if_any(args: &[String]) {
     if !desktop_invocation_owns_update(args) {
         return;
+    }
+    if let Err(error) = update_preferences(None) {
+        tracing::warn!("self-update policy migration skipped: {error}");
     }
     cleanup_old_replaced_binary();
     if let Err(e) = apply_pending() {
@@ -1032,26 +1094,7 @@ pub fn status() -> Result<UpdateStatus> {
 }
 
 pub fn set_prefs(prefs: UpdatePrefs) -> Result<UpdateStatus> {
-    let mut au = load_auto_update();
-    if let Some(v) = prefs.enabled {
-        au.enabled = v;
-    }
-    if let Some(v) = prefs.channel {
-        au.channel = v;
-    }
-    if let Some(v) = prefs.auto_apply {
-        au.auto_apply = v;
-    }
-    if let Some(v) = prefs.check_interval_hours {
-        au.check_interval_hours = v.max(1);
-    }
-    if let Some(v) = prefs.stable_url {
-        au.stable_url = (!v.is_empty()).then_some(v);
-    }
-    if let Some(v) = prefs.beta_url {
-        au.beta_url = (!v.is_empty()).then_some(v);
-    }
-    save_auto_update(&au)?;
+    update_preferences(Some(prefs))?;
     status()
 }
 
@@ -1545,36 +1588,111 @@ mod tests {
     }
 
     #[test]
-    fn auto_apply_defaults_to_up_to_minor() {
-        assert_eq!(AutoUpdateConfig::default().auto_apply, "minor");
-        assert_eq!(
-            ApplyPolicy::parse(&AutoUpdateConfig::default().auto_apply),
-            Some(ApplyPolicy::Minor)
-        );
+    fn any_version_is_the_default_and_patch_clients_can_reach_the_migration() {
+        assert_eq!(AutoUpdateConfig::default().auto_apply, "all");
+        let older: AutoUpdateConfig = serde_json::from_str("{}").unwrap();
+        let policy = ApplyPolicy::parse(&older.auto_apply).unwrap();
+        assert!(policy_allows(policy, "0.2.69", "1.0.0"));
         assert!(AutoUpdateConfig::default().enabled);
+        for old in [ApplyPolicy::Patch, ApplyPolicy::Minor, ApplyPolicy::All] {
+            assert!(policy_allows(old, "0.2.68", "0.2.69"));
+        }
+        assert!(!policy_allows(ApplyPolicy::None, "0.2.68", "0.2.69"));
     }
 
     #[test]
-    fn config_round_trips_under_a_temp_home() {
+    fn migration_changes_only_the_version_policy_and_respects_later_edits() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        for previous in ["patch", "minor", "none", "all"] {
+            let profile = tmp.path().join(previous);
+            std::fs::create_dir(&profile).unwrap();
+            std::env::set_var(HOME_ENV, &profile);
+            let path = config_path().unwrap();
+            let mut expected = serde_json::json!({
+                "unrelated": "keep",
+                "auto_update": {
+                    "enabled": false,
+                    "auto_apply": previous,
+                    "channel": "beta",
+                    "check_interval_hours": 8,
+                    "beta_url": "https://example.com/beta",
+                    "future_preference": true
+                }
+            });
+            std::fs::write(&path, expected.to_string()).unwrap();
+            update_preferences(None).unwrap();
+            expected[ANY_VERSION_MIGRATION] = true.into();
+            expected["auto_update"]["auto_apply"] = "all".into();
+            assert_eq!(
+                serde_json::Value::Object(read_update_config(&path).unwrap()),
+                expected
+            );
+
+            let result = set_prefs(UpdatePrefs {
+                auto_apply: Some("patch".into()),
+                ..Default::default()
+            })
+            .unwrap();
+            assert!(!result.enabled);
+            assert_eq!(result.auto_apply, "patch");
+            let edited = std::fs::read(&path).unwrap();
+            update_preferences(None).unwrap();
+            assert_eq!(std::fs::read(&path).unwrap(), edited);
+            expected["auto_update"]["auto_apply"] = "patch".into();
+            assert_eq!(
+                serde_json::Value::Object(read_update_config(&path).unwrap()),
+                expected
+            );
+        }
+        std::env::remove_var(HOME_ENV);
+    }
+
+    #[test]
+    fn fresh_install_and_settings_saved_before_startup_are_marked_once() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var(HOME_ENV, tmp.path().join("fresh"));
+        update_preferences(None).unwrap();
+        assert_eq!(status().unwrap().auto_apply, "all");
+        assert_eq!(
+            read_update_config(&config_path().unwrap()).unwrap()[ANY_VERSION_MIGRATION],
+            true
+        );
+
+        std::env::set_var(HOME_ENV, tmp.path().join("early-edit"));
+        set_prefs(UpdatePrefs {
+            auto_apply: Some("none".into()),
+            channel: Some("beta".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        update_preferences(None).unwrap();
+        let status = status().unwrap();
+        assert_eq!(status.auto_apply, "none");
+        assert_eq!(status.channel, "beta");
+        std::env::remove_var(HOME_ENV);
+    }
+
+    #[test]
+    fn malformed_preferences_are_never_replaced_with_any_version() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = tempfile::tempdir().unwrap();
         std::env::set_var(HOME_ENV, tmp.path());
-
-        let au = AutoUpdateConfig {
-            channel: "beta".into(),
-            auto_apply: "patch".into(),
-            ..AutoUpdateConfig::default()
-        };
-        save_auto_update(&au).unwrap();
-        let back = load_auto_update();
-        assert_eq!(back.channel, "beta");
-        assert_eq!(back.auto_apply, "patch");
-        // Other config keys survive an auto_update write.
-        let cfg: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(config_path().unwrap()).unwrap())
-                .unwrap();
-        assert!(cfg.get("auto_update").is_some());
-
+        let path = config_path().unwrap();
+        for bad in [
+            r#"{"auto_update":"#,
+            r#"{"auto_update":[]}"#,
+            r#"{"auto_update":{"enabled":42}}"#,
+        ] {
+            std::fs::write(&path, bad).unwrap();
+            assert!(update_preferences(None).is_err());
+            assert!(set_prefs(UpdatePrefs::default()).is_err());
+            let prefs = load_auto_update();
+            assert!(!prefs.enabled);
+            assert_eq!(prefs.auto_apply, "none");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), bad);
+        }
         std::env::remove_var(HOME_ENV);
     }
 

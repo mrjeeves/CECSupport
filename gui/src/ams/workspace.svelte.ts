@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { store } from "../store.svelte";
 import { isTauri, openToolbox, serviceStatus } from "../tauri";
 import { networkDisplayName } from "./upstream/types";
@@ -7,7 +8,11 @@ let settingsPage = $state<"performance" | "font_size">("performance");
 // The shared components are also mounted in auxiliary windows. Those windows
 // use the native node bridge directly and do not initialize another CEC store.
 export const app = {
-  get backendConnected() { return isTauri(); },
+  get backendConnected() {
+    // Wait for a real node response before the main window's first scheduled
+    // health check. The separate Toolbox window has no CEC store bring-up.
+    return isTauri() && (getCurrentWindow().label !== "main" || store.online);
+  },
   get settingsOpen() { return store.view === "settings"; },
   get serviceInfo(): { installed: boolean; running?: boolean } | null { return store.service; },
   get localNode() {
@@ -16,6 +21,8 @@ export const app = {
   get settingsTab() { return settingsPage; },
   set settingsTab(page: "performance" | "font_size") { settingsPage = page; },
   async loadServiceStatus() { store.service = await serviceStatus(); },
+  // The network action is labelled "Support settings" in the CEC host.
+  openTask(_task: "networking") { store.openSettings(); },
   openSettings(page: "performance") {
     settingsPage = page;
     store.openSettings(page);

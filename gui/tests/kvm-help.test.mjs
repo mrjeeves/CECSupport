@@ -9,6 +9,7 @@ before(async () => {
   server = await createServer({
     root: fileURLToPath(new URL("../", import.meta.url)),
     configFile: false,
+    cacheDir: "node_modules/.vite-tests/kvm-help",
     plugins: [svelte({ configFile: false, compilerOptions: { runes: true } })],
     server: { middlewareMode: true, watch: null, ws: false },
   });

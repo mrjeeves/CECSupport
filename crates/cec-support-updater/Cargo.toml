@@ -29,6 +29,5 @@ flate2 = { workspace = true }
 tar = { workspace = true }
 zip = { workspace = true }
 dirs = { workspace = true }
-
-[dev-dependencies]
+fs2 = "0.4"
 tempfile = { workspace = true }

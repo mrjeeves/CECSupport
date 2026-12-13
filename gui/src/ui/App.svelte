@@ -2,19 +2,14 @@
   import { onMount, onDestroy, untrack } from "svelte";
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
-  import SpecSheet from "./SpecSheet.svelte";
-  import StartScreen from "./StartScreen.svelte";
+  import Overview from "./Overview.svelte";
   import ApproveModal from "./ApproveModal.svelte";
-  import ContactCard from "./ContactCard.svelte";
-  import AccessList from "./AccessList.svelte";
-  import KvmClaimCard from "./KvmClaimCard.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
-  import ToolboxCard from "../ams/upstream/ui/LocalToolboxCard.svelte";
-  import PerformanceCard from "../ams/PerformanceCard.svelte";
   import PerformanceView from "../ams/PerformanceView.svelte";
   import { connectPerformanceSettings } from "../ams/upstream/performance-settings.svelte";
   import { usePerformanceMonitor } from "../ams/upstream/performance-monitor.svelte";
+  import { monitorToolbox } from "../ams/upstream/toolbox-alerts.svelte";
   import { onPerformanceDestination, openPerformanceWindow, toolboxHealth } from "../ams/bridge";
   import cecLogo from "../assets/cec-logo.png";
 
@@ -22,10 +17,23 @@
   let flowEl = $state<HTMLElement | null>(null);
   let refreshing = $state(false);
   const performance = usePerformanceMonitor(true, () => store.view === "performance");
+  // Schedule once in the main window, independently of Overview navigation.
+  monitorToolbox(true);
   const latestPerformance = $derived(performance.history.at(-1));
+  const connected = $derived(store.liveSessions.some(({ state }) => state === "active"));
+  const supportStatus = $derived(store.demo ? "Preview"
+    : connected ? "Technician connected"
+    : store.liveSessions.length ? "Connecting to technician"
+    : store.online ? "Ready for support" : "Connecting…");
 
   $effect(() => {
     if (latestPerformance) untrack(() => void store.refreshHardwareResources());
+  });
+
+  // On short windows a conversation can start while the customer is
+  // looking at hardware or a saved approval near the bottom of the page.
+  $effect(() => {
+    if (store.view === "start" && store.activeChatPeer && contentEl) contentEl.scrollTop = 0;
   });
 
   async function refreshUi() {
@@ -134,17 +142,17 @@
 </script>
 
 <div class="shell">
-  <header class="topbar">
+  <header class="topbar" inert={!!request}>
     <div class="brand">
       <img class="mark" src={cecLogo} alt="" aria-hidden="true" />
-      <span class="name">CEC <span class="name-dim">Support</span></span>
+      <h1 class="name">CEC <span class="name-dim">Support</span></h1>
+      {#if store.view === "start" && !store.activeChatPeer}
+        <span class="status" class:online={!store.demo && store.online} role="status">{supportStatus}</span>
+      {/if}
     </div>
-    <!-- The customer's Support number, centered — the one they read to their
-         technician. Always the middle grid cell (even before the node answers)
-         so the brand stays left and Settings stays right. -->
     <div class="support" aria-live="polite">
-      {#if store.status?.number}
-        <span class="support-label">Support&nbsp;#</span>
+      {#if store.status?.number && (store.view !== "start" || store.activeChatPeer)}
+        <span class="support-label">Support #</span>
         <span class="support-num">{store.grouped}</span>
       {/if}
     </div>
@@ -152,13 +160,14 @@
     <button
       class="btn ghost small header-action"
       title="Refresh Toolbox, hardware, and KVMs"
+      aria-label="Refresh"
       disabled={refreshing || store.updateBusy}
       onclick={() => void refreshUi()}
     >
       <svg class="ico" class:spin={refreshing} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
       </svg>
-      Refresh
+      <span>Refresh</span>
     </button>
     <button
       class="btn ghost small header-action"
@@ -169,44 +178,26 @@
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
         </svg>
-        Back
+        <span>Back</span>
       {:else}
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
-        Settings
+        <span>Settings</span>
       {/if}
     </button>
     </div>
   </header>
 
-  <main class="content" bind:this={contentEl}>
+  <main class="content" class:home={store.view === "start"} bind:this={contentEl} inert={!!request}>
     <div class="flow" bind:this={flowEl}>
     {#if store.view === "settings"}
       <SettingsPanel />
     {:else if store.view === "performance"}
       <PerformanceView monitor={performance} />
     {:else}
-      <!-- Keep access status beside the support number throughout a session. -->
-      <div class="cols">
-        <div class="col">
-          <StartScreen />
-          <AccessList />
-          {#if !store.engaged}
-            <KvmClaimCard />
-          {/if}
-        </div>
-        <aside class="col">
-          <ContactCard />
-          <div class="toolbox-slot"><ToolboxCard /></div>
-          <SpecSheet reading={latestPerformance} />
-          {#if isTauri()}<PerformanceCard monitor={performance} open={openPerformancePopout} />{/if}
-          {#if store.engaged}
-            <KvmClaimCard />
-          {/if}
-        </aside>
-      </div>
+      <Overview {performance} openPerformance={openPerformancePopout} />
     {/if}
     </div>
   </main>
@@ -324,10 +315,31 @@
   }
 
   /* Centre cell. */
+  .status {
+    display: inline-flex;
+    gap: 0.43rem;
+    align-items: center;
+    color: var(--ink-soft);
+    font-size: 0.8rem;
+    font-weight: 500;
+    white-space: nowrap;
+    margin-left: 0.5rem;
+    padding-left: 1rem;
+    border-left: 1px solid var(--line-strong);
+  }
+  .status::before {
+    content: "";
+    width: 0.43rem;
+    height: 0.43rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .status.online { color: var(--ok); }
+  .status.online::before { box-shadow: 0 0 0 3px var(--ok-soft); }
   .support {
     display: inline-flex;
     align-items: baseline;
-    gap: 0.15rem;
+    gap: 0.43rem;
     justify-self: center;
     min-width: 0;
     white-space: nowrap;
@@ -353,8 +365,10 @@
     width: auto;
   }
   .brand .name {
+    margin: 0;
+    white-space: nowrap;
     font-family: var(--font-display);
-    font-size: 1.25rem;
+    font-size: 1.42rem;
     font-weight: 700;
     letter-spacing: 0.01em;
   }
@@ -363,6 +377,7 @@
     font-weight: 500;
   }
   .ico {
+    flex: none;
     width: 1rem;
     height: 1rem;
   }
@@ -372,6 +387,10 @@
     overflow-y: auto;
     padding: 1.4rem;
   }
+  .content.home {
+    padding: clamp(0.75rem, 1.65vw, 1.5rem) clamp(0.75rem, 2vw, 1.5rem);
+    background: radial-gradient(ellipse at 30% 0%, var(--violet-soft), transparent 38rem), var(--bg);
+  }
   /* The measured column: its box height IS the content height, which is what
      the grow-to-fit observer watches (the scroll container's own box never
      changes when content does). */
@@ -380,26 +399,6 @@
     flex-direction: column;
     gap: 1.1rem;
     align-items: center;
-  }
-  /* Side-by-side when the window affords it: the tallest column sets the
-     height the grow logic asks for; narrow windows stack back to one. */
-  .cols {
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 30rem) minmax(0, 30rem);
-    justify-content: center;
-    gap: 1.1rem;
-    align-items: start;
-  }
-  .col {
-    display: flex;
-    flex-direction: column;
-    gap: 1.1rem;
-    align-items: center;
-    min-width: 0;
-  }
-  .toolbox-slot {
-    align-self: stretch;
   }
   .update-curtain {
     position: fixed;
@@ -479,10 +478,15 @@
     font-size: 0.68rem;
     font-weight: 650;
   }
-  @media (max-width: 880px) {
-    .cols {
-      grid-template-columns: minmax(0, 30rem);
-    }
+  @media (max-width: 39rem) {
+    .topbar { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.45rem; padding-inline: 0.75rem; }
+    .brand { gap: 0.4rem; }
+    .brand .mark { height: 1.55rem; }
+    .brand .name { font-size: 1.03rem; }
+    .support-label, .header-action > span { display: none; }
+    .support-num { font-size: 0.87rem; }
+    .btn.header-action { width: 2.1rem; height: 2.1rem; padding: 0; }
+    .status { padding-left: 0.7rem; margin-left: 0.25rem; font-size: 0.75rem; }
   }
   .toast {
     position: fixed;

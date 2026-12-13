@@ -62,13 +62,7 @@ pub(crate) async fn set_performance_foreground(
     observed_at: Option<u64>,
 ) -> Result<(), String> {
     require_performance(&window)?;
-    monitor::heartbeat(
-        &state.node,
-        window.label(),
-        foreground,
-        observed_at,
-    )
-    .await
+    monitor::heartbeat(&state.node, window.label(), foreground, observed_at).await
 }
 
 #[tauri::command]
@@ -313,6 +307,7 @@ pub(crate) async fn ams_toolbox(
         | (
             "toolbox",
             ToolboxOperation::Catalog
+            | ToolboxOperation::CachedHealth
             | ToolboxOperation::Health
             | ToolboxOperation::RecentEvents
             | ToolboxOperation::FixAll

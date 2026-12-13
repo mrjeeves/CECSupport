@@ -21,12 +21,12 @@ const hostOverrides = {
   ],
   "ui/PerformanceWorkspace.svelte": [[">Manage meshes</button>", ">Support settings</button>"]],
   "ui/settings/PerformanceSection.svelte": [
-    ["Main Performance view uses the Features font size.", "Main Performance view font size"],
+    ["Main Performance view uses the Tasks font size.", "Main Performance view font size"],
   ],
 };
 const frontend = [
   "performance.ts", "performance-monitor.svelte.ts", "performance-settings.svelte.ts",
-  "toolbox-progress.ts", "types.ts",
+  "toolbox-alerts.svelte.ts", "toolbox-status.ts", "toolbox-progress.ts", "types.ts",
   "ui/FleetfilesCapacityBar.svelte", "ui/LocalToolboxCard.svelte",
   "ui/PerformanceChart.svelte", "ui/PerformancePopout.svelte", "ui/PerformancePreview.svelte",
   "ui/PerformanceScopeToggle.svelte", "ui/PerformanceTemperature.svelte", "ui/PerformanceThermometer.svelte",
@@ -76,7 +76,6 @@ try {
   // keeps its own customer workflow and forwards local tools to the AMS node.
   writeFileSync(join(output, "tauri.ts"), 'export * from "../bridge";\n');
   writeFileSync(join(output, "store.svelte.ts"), 'export { app } from "../workspace.svelte";\n');
-  writeFileSync(join(output, "workspace-features.ts"), 'export type WorkspaceFeatureId = "private-networking";\n');
   writeFileSync(join(output, "ui/CecChatWindow.svelte"), '<script lang="ts">\nimport Chat from "../../../ui/ChatPanel.svelte";\nlet { peer }: { peer: string; embedded?: boolean } = $props();\n</script>\n<Chat {peer} />\n');
   writeFileSync(stamp, sourceStamp);
 } finally {

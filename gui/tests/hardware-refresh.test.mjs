@@ -8,6 +8,7 @@ test("hardware samples are throttled and a manual refresh wins over a pending sa
   const server = await createServer({
     root: fileURLToPath(new URL("../", import.meta.url)),
     configFile: false,
+    cacheDir: "node_modules/.vite-tests/hardware-refresh",
     plugins: [svelte({ configFile: false, compilerOptions: { runes: true } })],
     server: { middlewareMode: true, watch: null, ws: false },
   });

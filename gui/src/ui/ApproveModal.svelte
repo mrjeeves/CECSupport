@@ -14,12 +14,12 @@
   const primary = {
     scope: "three_hours" as ApprovalScope,
     label: "Approve for 3 hours",
-    hint: "Best for a repair. Stays connected through a restart, no need to re-approve",
+    hint: "They can reconnect during this time, even after a restart.",
   };
   const minor = {
     scope: "once" as ApprovalScope,
     label: "Just this once",
-    hint: "A single connection, ends when they disconnect",
+    hint: "They’ll need to ask again after they disconnect.",
   };
 </script>
 
@@ -29,19 +29,18 @@
       <span class="avatar" aria-hidden="true">{request.agent_name.slice(0, 1).toUpperCase()}</span>
       <div>
         <h2 id="approve-title">
-          {request.agent_name} is trying to connect to your computer
+          {request.agent_name} wants to connect
         </h2>
         <p class="sub">
-          They want to {request.want_control
-            ? "see and control your screen"
-            : "see your screen"} so they can help you.
+          {request.want_control
+            ? "They’re asking to see and control your screen."
+            : "They’re asking to view your screen."}
         </p>
       </div>
     </div>
 
     <p class="verify">
-      Only continue if you're expecting <strong>{request.agent_name}</strong> to connect.
-      That's the name your technician will have told you to look for.
+      Only approve if you’re expecting help and the name matches your technician.
     </p>
 
     <div class="choices">
@@ -77,12 +76,17 @@
 </div>
 
 <style>
+  .scrim { padding: 0.8rem; }
   .modal {
     width: min(28rem, 100%);
-    padding: 1.5rem;
+    min-width: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    padding: clamp(1rem, 4vw, 1.5rem);
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: clamp(0.6rem, 2vh, 1rem);
   }
 
   .who {
@@ -90,6 +94,7 @@
     gap: 0.9rem;
     align-items: flex-start;
   }
+  .who > div { min-width: 0; }
   .avatar {
     flex: 0 0 auto;
     display: inline-grid;
@@ -125,10 +130,6 @@
     text-align: center;
     line-height: 1.4;
   }
-  .verify strong {
-    color: var(--ink);
-    font-weight: 650;
-  }
 
   .choices {
     display: flex;
@@ -145,6 +146,8 @@
   /* The default choice reads as the obvious one — larger, full-weight. */
   .choices .btn.big {
     padding: 0.95rem 1rem;
+    color: var(--bg);
+    background: var(--accent-ink);
   }
   .choices .btn.big .choice-main {
     font-size: 1.08rem;
@@ -173,13 +176,13 @@
   .choice-hint {
     font-size: 0.8rem;
     font-weight: 500;
-    opacity: 0.85;
+    line-height: 1.35;
   }
-  .choices .btn.minor .choice-hint {
-    opacity: 0.75;
+  .btn.deny {
+    color: #ff9caa;
   }
-
-  .deny {
-    margin-top: 0.15rem;
+  @media (max-height: 36rem) {
+    .modal { padding: 1rem; }
+    .choices .btn.big, .choices .btn.minor, .btn.deny { padding: 0.55rem 0.75rem; }
   }
 </style>

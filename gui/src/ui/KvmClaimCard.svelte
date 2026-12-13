@@ -1,6 +1,5 @@
 <script lang="ts">
-  // The customer's "KVM and Claiming" area — sits under the stats block on the
-  // right. A CEC KVM is a NanoKVM-class appliance plugged into this machine; it
+  // A CEC KVM is a NanoKVM-class appliance plugged into this machine. It
   // shows up here (discovered from the node's mesh snapshot) as something the
   // customer can claim, mark as attached to this computer, then keep updated.
   //
@@ -44,13 +43,16 @@
      Gently: a sentence, no price, no button. -->
 <section class="card kvm" aria-label="KVM and claiming">
   <header class="head">
-    <h3 class="title">KVM &amp; Claiming</h3>
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h.1M10 12h.1M15 12h3"/>
+    </svg>
+    <h2 class="title">Hardware KVM</h2>
   </header>
 
   {#if kvms.length === 0}
     <p class="empty">
-      No KVM connected. One lets us help even when this computer won&#39;t start.
-      <button class="link" onclick={() => openKvmStore()}>Get one</button>
+      No KVM connected. A KVM lets us help even when your computer won’t start.
+      <button class="link" onclick={() => openKvmStore()}>Learn more ↗</button>
     </p>
   {:else}
     {#each kvms as k (k.node)}
@@ -217,17 +219,17 @@
 <style>
   .kvm {
     width: 100%;
-    max-width: 30rem;
-    padding: 1.1rem 1.3rem 1rem;
+    padding: 1rem 1.13rem;
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.55rem;
   }
 
   .head {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.5rem;
+    color: #c3acff;
   }
   .title {
     flex: 1 1 auto;
@@ -242,7 +244,6 @@
      card's other secondary text, no accent colour, no call-to-action styling. */
   .empty {
     margin: 0;
-    padding: 0.15rem 0 0.2rem;
     color: var(--ink-soft);
     font-size: 0.86rem;
     line-height: 1.5;
@@ -255,7 +256,8 @@
     border: 0;
     background: none;
     font: inherit;
-    color: var(--ink-soft);
+    color: #cbbaff;
+    white-space: nowrap;
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
