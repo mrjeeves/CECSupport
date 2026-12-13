@@ -38,11 +38,14 @@ const frontend = [
 ];
 const native = [
   "performance_monitor.rs", "performance_settings.rs", "performance_window.rs",
-  "secondary_window.rs", "traffic_capture.rs", "window_behavior.rs", "window_frame.rs",
+  "secondary_window.rs", "traffic_capture.rs", "window_behavior.rs", "window_frame/linux.rs",
 ];
 const sources = [
   ...frontend.map((file) => ["gui/src/" + file, file]),
   ...native.map((file) => ["gui/src-tauri/src/" + file, "native/" + file]),
+  // Rust resolves children of a #[path] module beside the imported file.
+  // Keep AMS's `mod linux;` beside its implementation without rewriting it.
+  ["gui/src-tauri/src/window_frame.rs", "native/window_frame/mod.rs"],
 ];
 if (existsSync(stamp) && readFileSync(stamp, "utf8") === sourceStamp
   && sources.every(([, file]) => existsSync(join(output, file)))) process.exit(0);

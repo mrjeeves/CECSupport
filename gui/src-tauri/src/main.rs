@@ -84,7 +84,7 @@ mod traffic_capture;
 #[allow(dead_code, clippy::derivable_impls)]
 #[path = "../../src/ams/upstream/native/window_behavior.rs"]
 mod window_behavior;
-#[path = "../../src/ams/upstream/native/window_frame.rs"]
+#[path = "../../src/ams/upstream/native/window_frame/mod.rs"]
 mod window_frame;
 mod workspaces;
 
@@ -686,7 +686,9 @@ async fn open_toolbox(app: tauri::AppHandle, state: State<'_, AppState>) -> Resu
         .min_inner_size(680.0, 520.0)
         .resizable(true)
         .center();
-    builder.build().map(|_| ()).map_err(|e| e.to_string())
+    workspaces::build_secondary(builder)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// Start one persisted Toolbox visit. Opening windows inside the Toolbox is
@@ -2910,6 +2912,10 @@ fn run_gui() -> ExitCode {
         .setup(move |app| {
             if let Err(e) = build_tray(app.handle()) {
                 tracing::warn!("couldn't create the tray icon: {e}");
+            }
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                frame.install_resize(&window);
             }
             // Migrate the autostart policy for a settings file from before the
             // choice existed: a user who already had run-on-boot ON keeps
