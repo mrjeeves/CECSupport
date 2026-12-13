@@ -161,8 +161,7 @@
   .chat-open { min-height: 0; border-color: var(--line-strong); background: var(--surface); }
   .chat-open :global(.chat) {
     max-width: none;
-    /* Stop growing at the normal window height so App's grow-to-fit
-       resize doesn't itself make the conversation taller. */
+    /* Cap the conversation so fitting the window doesn't keep expanding it. */
     height: clamp(13rem, 46vh, 19rem);
     border: 0;
     box-shadow: none;

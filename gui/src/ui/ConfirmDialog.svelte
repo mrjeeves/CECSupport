@@ -34,6 +34,8 @@
 <style>
   .confirm {
     width: min(24rem, 100%);
+    max-height: 100%;
+    overflow-y: auto;
     padding: 1.4rem 1.5rem;
     display: flex;
     flex-direction: column;
