@@ -39,6 +39,17 @@ pub(crate) fn secondary_builder<'a>(
     builder
 }
 
+pub(crate) fn build_secondary(
+    builder: tauri::WebviewWindowBuilder<'_, tauri::Wry, AppHandle>,
+) -> tauri::Result<tauri::WebviewWindow> {
+    let window = builder.build()?;
+    #[cfg(target_os = "linux")]
+    window
+        .state::<crate::window_frame::Frame>()
+        .install_resize(&window);
+    Ok(window)
+}
+
 pub(crate) fn start(
     app: &AppHandle,
     node: Arc<NodeClient>,
@@ -211,7 +222,7 @@ async fn show_performance_window(app: &AppHandle, restore: bool) -> Result<(), S
             .visible(false);
         #[cfg(target_os = "linux")]
         let builder = builder.transparent(true);
-        let window = builder.build()?;
+        let window = build_secondary(builder)?;
         if let Some((position, size)) = placement.bounds {
             let _ = window.set_position(position);
             let _ = window.set_size(size);
