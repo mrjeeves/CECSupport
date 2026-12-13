@@ -14,6 +14,7 @@ const stamp = join(output, ".revision");
 const sourceStamp = `${revision}:${createHash("sha256").update(readFileSync(new URL(import.meta.url))).digest("hex")}`;
 const cecPopoutOpacity = 100;
 const hostOverrides = {
+  "window-frame.svelte.ts": [['title = $state("AllMyStuff")', 'title = $state("CEC Support")']],
   "performance.ts": [["opacity: 70,", `opacity: ${cecPopoutOpacity},`]],
   "native/performance_settings.rs": [
     ["opacity: 70,", `opacity: ${cecPopoutOpacity},`],
@@ -25,6 +26,7 @@ const hostOverrides = {
   ],
 };
 const frontend = [
+  "window-frame.svelte.ts", "ui/WindowBar.svelte", "ui/WindowControls.svelte",
   "performance.ts", "performance-monitor.svelte.ts", "performance-settings.svelte.ts",
   "toolbox-alerts.svelte.ts", "toolbox-status.ts", "toolbox-progress.ts", "types.ts",
   "ui/FleetfilesCapacityBar.svelte", "ui/LocalToolboxCard.svelte",
@@ -36,7 +38,7 @@ const frontend = [
 ];
 const native = [
   "performance_monitor.rs", "performance_settings.rs", "performance_window.rs",
-  "secondary_window.rs", "traffic_capture.rs", "window_behavior.rs",
+  "secondary_window.rs", "traffic_capture.rs", "window_behavior.rs", "window_frame.rs",
 ];
 const sources = [
   ...frontend.map((file) => ["gui/src/" + file, file]),

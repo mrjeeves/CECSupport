@@ -2,6 +2,7 @@
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
   import { app } from "../ams/workspace.svelte";
+  import { frame } from "../ams/upstream/window-frame.svelte";
   import PerformanceSection from "../ams/upstream/ui/settings/PerformanceSection.svelte";
   import FontSizeSlider from "../ams/upstream/ui/settings/FontSizeSlider.svelte";
 
@@ -86,6 +87,22 @@
     <section class="card block">
       <h3>Performance</h3>
       <button class="btn" onclick={() => { store.view = "performance"; }}>Open dashboard</button>
+    </section>
+  {/if}
+
+  {#if frame.available}
+    <section class="card block">
+      <h3>Window controls</h3>
+      <label class="toggle">
+        <input
+          type="checkbox"
+          checked={store.nextSystemTitleBars ?? !frame.custom}
+          disabled={store.savingTitleBars}
+          onchange={(event) => void store.saveTitleBars(event.currentTarget.checked)}
+        />
+        <span>Use system title bars</span>
+      </label>
+      <p class="desc">Quit and reopen CEC Support to apply this to all windows.</p>
     </section>
   {/if}
 

@@ -7,6 +7,8 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
   import PerformanceView from "../ams/PerformanceView.svelte";
+  import { frame } from "../ams/upstream/window-frame.svelte";
+  import WindowControls from "../ams/upstream/ui/WindowControls.svelte";
   import { connectPerformanceSettings } from "../ams/upstream/performance-settings.svelte";
   import { usePerformanceMonitor } from "../ams/upstream/performance-monitor.svelte";
   import { monitorToolbox } from "../ams/upstream/toolbox-alerts.svelte";
@@ -141,10 +143,10 @@
   let request = $derived(store.request);
 </script>
 
-<div class="shell">
-  <header class="topbar" inert={!!request}>
-    <div class="brand">
-      <img class="mark" src={cecLogo} alt="" aria-hidden="true" />
+<div class="shell" class:with-frame={frame.visible}>
+  <header class="topbar" class:framed={frame.visible} data-tauri-drag-region={frame.drag}>
+    <div class="brand" data-tauri-drag-region={frame.deepDrag}>
+      <img class="mark" src={cecLogo} alt="" aria-hidden="true" draggable="false" />
       <h1 class="name">CEC <span class="name-dim">Support</span></h1>
       {#if store.view === "start" && !store.activeChatPeer}
         <span class="status" class:online={!store.demo && store.online} role="status">{supportStatus}</span>
@@ -156,37 +158,43 @@
         <span class="support-num">{store.grouped}</span>
       {/if}
     </div>
-    <div class="header-actions">
-    <button
-      class="btn ghost small header-action"
-      title="Refresh Toolbox, hardware, and KVMs"
-      aria-label="Refresh"
-      disabled={refreshing || store.updateBusy}
-      onclick={() => void refreshUi()}
-    >
-      <svg class="ico" class:spin={refreshing} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
-      </svg>
-      <span>Refresh</span>
-    </button>
-    <button
-      class="btn ghost small header-action"
-      aria-label={store.view !== "start" ? "Back" : "Settings"}
-      onclick={navigateHeader}
-    >
-      {#if store.view !== "start"}
-        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
-        </svg>
-        <span>Back</span>
-      {:else}
-        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-        <span>Settings</span>
+    <div class="header-actions" data-tauri-drag-region={frame.drag}>
+      <div class="tools" inert={!!request || !!store.confirmDialog || !!store.updateRepair}>
+        <button
+          class="btn ghost small header-action"
+          title="Refresh Toolbox, hardware, and KVMs"
+          aria-label="Refresh"
+          disabled={refreshing || store.updateBusy}
+          onclick={() => void refreshUi()}
+        >
+          <svg class="ico" class:spin={refreshing} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
+          </svg>
+          <span>Refresh</span>
+        </button>
+        <button
+          class="btn ghost small header-action"
+          aria-label={store.view !== "start" ? "Back" : "Settings"}
+          title={store.view !== "start" ? "Back" : "Settings"}
+          onclick={navigateHeader}
+        >
+          {#if store.view !== "start"}
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
+            </svg>
+            <span>Back</span>
+          {:else}
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span>Settings</span>
+          {/if}
+        </button>
+      </div>
+      {#if frame.controls}
+        <div class="caption"><WindowControls /></div>
       {/if}
-    </button>
     </div>
   </header>
 
@@ -268,11 +276,18 @@
     flex-direction: column;
   }
 
-  .header-actions {
+  .header-actions, .tools {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 0.4rem;
+  }
+  .header-actions { align-self: stretch; }
+  .caption {
+    display: flex;
+    align-self: stretch;
+    border-left: 1px solid var(--line);
+    margin-left: 0.35rem;
   }
 
   /* The Refresh icon turns while a discovery pass runs. Held to a minimum
@@ -313,6 +328,32 @@
     font-weight: 700;
     justify-self: start;
   }
+
+  /* Leave the title bar usable during approvals and update repairs. Only
+     the application actions become inert while a dialog is open. */
+  .shell.with-frame {
+    display: grid;
+    position: relative;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .with-frame > :global(.scrim), .with-frame > .update-curtain {
+    position: absolute;
+    grid-area: 2 / 1;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .framed .tools[inert] { visibility: hidden; }
+  .topbar.framed {
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+    padding: 0 0 0 1rem;
+    min-height: 54px;
+    user-select: none;
+  }
+  :global(html.mac-titlebar) .topbar.framed {
+    padding-inline: var(--traffic-lights) 1rem;
+  }
+  .framed .brand { align-self: stretch; min-width: 0; }
+  .framed .support-num { user-select: text; }
+  .framed .tools { padding-block: 0.45rem; }
 
   /* Centre cell. */
   .status {
@@ -478,6 +519,11 @@
     font-size: 0.68rem;
     font-weight: 650;
   }
+  @media (max-width: 53rem) {
+    .topbar.framed { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .framed .header-action > span { display: none; }
+    .framed .btn.header-action { width: 2.1rem; height: 2.1rem; padding: 0; }
+  }
   @media (max-width: 39rem) {
     .topbar { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.45rem; padding-inline: 0.75rem; }
     .brand { gap: 0.4rem; }
@@ -487,6 +533,16 @@
     .support-num { font-size: 0.87rem; }
     .btn.header-action { width: 2.1rem; height: 2.1rem; padding: 0; }
     .status { padding-left: 0.7rem; margin-left: 0.25rem; font-size: 0.75rem; }
+    .topbar.framed { padding-left: 0.75rem; }
+    .framed .caption { margin-left: 0; }
+    .framed .status { overflow: hidden; text-overflow: ellipsis; display: block; }
+    .framed .status::before { display: inline-block; margin-right: 0.45rem; }
+  }
+  @media (max-width: 32rem) {
+    .framed .brand .name { display: none; }
+    .framed .status { margin: 0; padding: 0; border: 0; }
+    .framed .tools, .framed .header-actions { gap: 0.1rem; }
+    .framed .support-num { font-size: 0.8rem; }
   }
   .toast {
     position: fixed;

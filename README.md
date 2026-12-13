@@ -41,9 +41,12 @@ Linux build targets, release order, and desktop runtime checks are in
    (or "Controlling your screen") chip that pulses gently next to the grant's
    countdown. Each row has one kill-switch — **Forget** — which disconnects any
    live session *and* revokes standing access in the same tap, immediately.
-6. **Tabbed Settings.** General holds the friendly computer name; Startup owns
+6. **Tabbed Settings.** General holds the friendly computer name and the
+   **Use system title bars** option. CEC Support, Toolbox and Performance put
+   window controls in their headers by default. To restore separate title bars,
+   select that option, then quit and reopen CEC Support. Startup controls
    the grant-scoped autostart policy (`while_granted`, `always`, or `off`) and
-   background-window behavior; Updates shows the running and pinned versions
+   background-window behavior. Updates shows the running and pinned versions
    of CEC Support, AllMyStuff Serve, MyOwnMesh Serve, AMSTerm, Crucible, and any
    installed service payload. Every row has its own Update or Repair action, so
    an older shared backend cannot hide behind a current GUI version.
