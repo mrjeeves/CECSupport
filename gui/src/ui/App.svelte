@@ -2,6 +2,7 @@
   import { onMount, onDestroy, untrack } from "svelte";
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
+  import { fitMainWindow } from "../main-window-fit";
   import Overview from "./Overview.svelte";
   import ApproveModal from "./ApproveModal.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
@@ -62,50 +63,6 @@
     else store.view = "start";
   }
 
-  // Grow the window (never shrink it) when the vertical flow outgrows the
-  // viewport — a spec card landing, a session banner appearing — so the
-  // customer isn't handed a scrollbar the screen has room to absorb. Clamped
-  // to the monitor's work area, and grow-only so it never fights a size the
-  // user chose. The content column stays a scroll container for whatever the
-  // work area can't absorb.
-  let growTimer: ReturnType<typeof setTimeout> | undefined;
-  let growObserver: ResizeObserver | undefined;
-
-  async function growToFit(): Promise<void> {
-    if (!contentEl) return;
-    const overflow = contentEl.scrollHeight - contentEl.clientHeight;
-    if (overflow <= 1) return;
-    try {
-      const { getCurrentWindow, LogicalSize, currentMonitor } = await import(
-        "@tauri-apps/api/window"
-      );
-      const win = getCurrentWindow();
-      const factor = await win.scaleFactor();
-      // setSize sets the *inner* size; the decorations (title bar, borders)
-      // ride on top of it, so the work-area clamp must subtract them.
-      const inner = (await win.innerSize()).toLogical(factor);
-      const outer = (await win.outerSize()).toLogical(factor);
-      const decorations = Math.max(0, outer.height - inner.height);
-      let target = inner.height + overflow;
-      const monitor = await currentMonitor();
-      if (monitor) {
-        // Grow downward from where the window sits, but never past the work
-        // area's bottom edge (the taskbar keeps its ground).
-        const area = monitor.workArea ?? { position: monitor.position, size: monitor.size };
-        const top = (await win.outerPosition()).toLogical(monitor.scaleFactor).y;
-        const bottom = (area.position.y + area.size.height) / monitor.scaleFactor;
-        target = Math.min(target, bottom - top - decorations);
-      }
-      if (target > inner.height + 1) {
-        await win.setSize(new LogicalSize(inner.width, target));
-      }
-    } catch (e) {
-      // Web mode has no window to grow; anything else deserves a trace —
-      // a silent catch here once hid a missing capabilities grant.
-      console.warn("grow-to-fit:", e);
-    }
-  }
-
   onMount(() => {
     void store.init();
     const stopSettings = connectPerformanceSettings(true);
@@ -117,26 +74,15 @@
         else stop();
       }).catch((error) => console.warn("Performance navigation:", error));
     }
-    if (isTauri() && flowEl) {
-      // Observe the inner flow, not the scroll container: the flow's box is
-      // its content height, so it fires exactly when the page gets taller.
-      growObserver = new ResizeObserver(() => {
-        clearTimeout(growTimer);
-        growTimer = setTimeout(() => void growToFit(), 120);
-      });
-      growObserver.observe(flowEl);
-    }
+    const stopFit = isTauri() && contentEl && flowEl ? fitMainWindow(contentEl, flowEl) : undefined;
     return () => {
       active = false;
+      stopFit?.();
       stopDestination?.();
       stopSettings();
     };
   });
-  onDestroy(() => {
-    store.destroy();
-    growObserver?.disconnect();
-    clearTimeout(growTimer);
-  });
+  onDestroy(() => store.destroy());
 
   // Narrow the current request to a plain variable so it can be passed to the
   // modal as a non-null prop (a getter can't be narrowed by `{#if}`).
@@ -425,21 +371,24 @@
 
   .content {
     flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
-    padding: 1.4rem;
+    /* Wrapping should not change when a fit hides the scrollbar. */
+    scrollbar-gutter: stable;
   }
   .content.home {
-    padding: clamp(0.75rem, 1.65vw, 1.5rem) clamp(0.75rem, 2vw, 1.5rem);
     background: radial-gradient(ellipse at 30% 0%, var(--violet-soft), transparent 38rem), var(--bg);
   }
-  /* The measured column: its box height IS the content height, which is what
-     the grow-to-fit observer watches (the scroll container's own box never
-     changes when content does). */
+  /* Include the view's padding in its measured height, even when scrolled. */
   .flow {
+    padding: 1.4rem;
     display: flex;
     flex-direction: column;
     gap: 1.1rem;
     align-items: center;
+  }
+  .home .flow {
+    padding: clamp(0.75rem, 1.65vw, 1.5rem) clamp(0.75rem, 2vw, 1.5rem);
   }
   .update-curtain {
     position: fixed;
@@ -453,6 +402,8 @@
   }
   .update-card {
     width: min(31rem, 100%);
+    max-height: 100%;
+    overflow-y: auto;
     padding: 1.5rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--r-lg);

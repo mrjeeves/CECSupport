@@ -29,6 +29,29 @@ function overview() {
   return render(StartScreen).body + render(AccessList).body;
 }
 
+test("the main window follows shorter and taller views and accounts for the native frame", async () => {
+  const { fittedHeight } = await server.ssrLoadModule("/src/main-window-fit.ts");
+  const bounds = {
+    inner: { height: 660 }, outer: { height: 699 }, top: 100,
+    area: { position: { y: 0 }, size: { height: 1040 } },
+  };
+  assert.equal(fittedHeight(399.6, 1, bounds), 400);
+  assert.equal(fittedHeight(810, 1, bounds), 810);
+  assert.equal(fittedHeight(1200, 1, bounds), 901);
+  assert.equal(fittedHeight(399.6, 1, { ...bounds, top: 720 }), 281);
+});
+
+test("fractional scaling converts only the content, including on a monitor above the primary", async () => {
+  const { fittedHeight } = await server.ssrLoadModule("/src/main-window-fit.ts");
+  const bounds = {
+    inner: { height: 800 }, outer: { height: 809 }, top: -950,
+    area: { position: { y: -1440 }, size: { height: 1392 } },
+  };
+  assert.equal(fittedHeight(621.5, 1.25, bounds), 777);
+  assert.equal(fittedHeight(800, 1.25, bounds), 893);
+  assert.equal(fittedHeight(1200, 1.25, { ...bounds, top: undefined }), 1383);
+});
+
 test("the next launch remembers the title bar choice and rolls back a failed save", async (t) => {
   const invoke = t.mock.fn(async (command, args) => {
     assert.equal(command, "set_system_title_bars");
