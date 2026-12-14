@@ -37,4 +37,15 @@ test("an older support install updates the live node and mesh and leaves newer t
   assert.deepEqual(store.componentVersions.map(r => r.current), ["0.5.0", "0.4.0", "0.5.1"]);
   assert.equal(await store.repairInstalledComponents(), true);
   assert.equal(repairs.length, 2);
+
+  // An existing 0.3.0 install needs both patch releases even though
+  // it already supports hybrid key exchange.
+  rows[0].pinned = "v0.5.1";
+  rows[1].pinned = "v0.4.1";
+  rows[2].pinned = "v0.5.1";
+  assert.equal(await store.repairInstalledComponents(), true);
+  assert.deepEqual(repairs.slice(2), ["allmystuff", "myownmesh"]);
+  assert.deepEqual(store.componentVersions.map(r => r.current), ["0.5.1", "0.4.1", "0.5.1"]);
+  assert.equal(await store.repairInstalledComponents(), true);
+  assert.equal(repairs.length, 4);
 });
