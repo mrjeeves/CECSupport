@@ -63,7 +63,7 @@ connected, revoke, maintenance tools, updates, and autostart.
 
 ## Hybrid post-quantum key exchange
 
-CEC Support 0.3.1 uses [AllMyStuff v0.5.1](https://github.com/mrjeeves/AllMyStuff/tree/v0.5.1)
+CEC Support 0.3.2 uses [AllMyStuff v0.5.5](https://github.com/mrjeeves/AllMyStuff/tree/v0.5.5)
 and [MyOwnMesh v0.4.1](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.1).
 On compatible desktop connections, MyOwnMesh combines X25519 and ML-KEM-768
 in a TLS 1.3 handshake on the ordered WebRTC data channel. This helps protect
@@ -133,7 +133,24 @@ verifies the archive and materializes the complete runtime under
 Crucible row in Updates can repair that materialized payload without replacing
 the whole app.
 
-## Install — a normal Windows app
+## Installation
+
+### Linux
+
+We recommend the [terminal installer](https://support.cec.direct/#terminal-install)
+for x86-64 and ARM64 desktops. On Debian or Ubuntu, run this as your desktop user.
+
+```sh
+curl -fsSLo cec-support-install.sh https://support.cec.direct/install.sh && bash cec-support-install.sh
+```
+
+The [installer script](https://support.cec.direct/install.sh) detects the
+architecture and verifies the latest package's SHA-256 checksum before APT
+installs it. For a per-user AppImage on a compatible desktop with FUSE, add
+`--appimage` to the end of the command. Repeat the command to update.
+See [Linux requirements and runtime checks](docs/LINUX-SUPPORT.md).
+
+### Windows
 
 CEC Support installs like any other app: the customer downloads the **installer
 (`setup.exe`)** from [support.cec.direct](https://support.cec.direct) and
@@ -150,14 +167,6 @@ and new enough, and falls back to its own bundled copies otherwise. The release
 build stages the pinned versions into the bundle — the versions pinned in
 `.myownmesh-rev` / `.allmystuff-rev`, which match the `tag = "…"` git deps in
 `gui/src-tauri/Cargo.toml`.
-
-The Linux pipeline builds `.deb` and `.AppImage` candidates for x86_64 and
-aarch64 using the same Ubuntu 22.04 baseline as AllMyStuff. These need desktop
-runtime acceptance testing before Linux is added to the customer support
-promise. Candidates are retained as workflow artifacts; publishing Linux
-downloads requires an AllMyStuff pin of v0.2.123 or newer. The v0.2.123 pin
-meets that version gate. Required upstream assets and desktop runtime
-acceptance still need verification.
 
 ## The node-control contract the client drives
 
@@ -240,7 +249,9 @@ cargo test --workspace   # service, updater, and Wi-Fi crates
 ```
 
 **The full desktop app** (`gui/src-tauri`) needs the published AllMyStuff pin
-and the Tauri/media toolchain. On Ubuntu, `just linux-deps` installs the native
+and the Tauri/media toolchain. On Windows, put native Perl (such as Strawberry
+Perl) on the build PATH for SQLCipher's bundled OpenSSL build. On Ubuntu,
+`just linux-deps` installs the native
 build packages used by the Linux pipeline; Rust, Node 22, and the pinned pnpm
 version must also be installed. Then:
 
