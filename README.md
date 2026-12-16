@@ -138,16 +138,16 @@ the whole app.
 ### Linux
 
 We recommend the [terminal installer](https://support.cec.direct/#terminal-install)
-for x86-64 and ARM64 desktops. On Debian or Ubuntu, run this as your desktop user.
+for x86-64 and ARM64 desktops. Run this as your desktop user.
 
 ```sh
-curl -fsSLo cec-support-install.sh https://support.cec.direct/install.sh && bash cec-support-install.sh
+curl -fsSL https://support.cec.direct/install.sh | sh
 ```
 
 The [installer script](https://support.cec.direct/install.sh) detects the
-architecture and verifies the latest package's SHA-256 checksum before APT
-installs it. For a per-user AppImage on a compatible desktop with FUSE, add
-`--appimage` to the end of the command. Repeat the command to update.
+architecture and verifies the latest package's SHA-256 checksum. It uses APT
+on Debian and Ubuntu. Elsewhere it installs a per-user AppImage, which needs
+FUSE. Repeat the command to update.
 See [Linux requirements and runtime checks](docs/LINUX-SUPPORT.md).
 
 ### Windows
