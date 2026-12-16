@@ -8,6 +8,7 @@ let settingsPage = $state<"performance" | "font_size">("performance");
 // The shared components are also mounted in auxiliary windows. Those windows
 // use the native node bridge directly and do not initialize another CEC store.
 export const app = {
+  browserWorkspace: null,
   get backendConnected() {
     // Wait for a real node response before the main window's first scheduled
     // health check. The separate Toolbox window has no CEC store bring-up.

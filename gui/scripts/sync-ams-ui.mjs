@@ -20,7 +20,16 @@ const hostOverrides = {
     ["opacity: 70,", `opacity: ${cecPopoutOpacity},`],
     ["assert_eq!(store.get().opacity, 70);", `assert_eq!(store.get().opacity, ${cecPopoutOpacity});`],
   ],
-  "ui/PerformanceWorkspace.svelte": [[">Manage meshes</button>", ">Support settings</button>"]],
+  // The native client gets readings from the node. Leave the website's
+  // traffic sampler and storage diagnostics out of this build.
+  "performance-monitor.svelte.ts": [
+    [/  \$effect\(\(\) => \{\n    const browser = app\.browserWorkspace;\n(?:    .*\n)+  \}\);\n/, ""],
+  ],
+  "ui/PerformanceWorkspace.svelte": [
+    [">Manage meshes</button>", ">Support settings</button>"],
+    ['  import BrowserHealth from "./BrowserHealth.svelte";\n', ""],
+    ["        {#if app.browserWorkspace}<BrowserHealth />{/if}\n", ""],
+  ],
   "ui/settings/PerformanceSection.svelte": [
     ["Main Performance view uses the Tasks font size.", "Main Performance view font size"],
   ],
@@ -72,7 +81,8 @@ try {
     mkdirSync(dirname(destination), { recursive: true });
     let adapted = contents.toString("utf8");
     for (const [before, after] of hostOverrides[file] ?? []) {
-      if (!adapted.includes(before)) throw new Error(`Review CECSupport’s share of ${file} for AllMyStuff ${revision}`);
+      const matches = typeof before === "string" ? adapted.includes(before) : before.test(adapted);
+      if (!matches) throw new Error(`Review CECSupport’s share of ${file} for AllMyStuff ${revision}`);
       adapted = adapted.replace(before, after);
     }
     writeFileSync(destination, adapted);
