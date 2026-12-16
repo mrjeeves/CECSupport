@@ -58,16 +58,24 @@ test("an older support install updates the live node and mesh and leaves newer t
   assert.equal(await store.repairInstalledComponents(), true);
   assert.equal(repairs.length, 6);
 
-  // Start from 0.3.2 and exercise the actual release pins, including the
-  // shared AllMyStuff pin for the node and AMST.
+  // 0.3.2 to 0.3.3 upgraded all three components.
+  rows[0].pinned = rows[2].pinned = "v0.5.6";
+  rows[1].pinned = "v0.4.2";
+  assert.equal(await store.repairInstalledComponents(), true);
+  assert.deepEqual(repairs.slice(6), ["allmystuff", "myownmesh", "amst"]);
+  assert.deepEqual(store.componentVersions.map(r => r.current), ["0.5.6", "0.4.2", "0.5.6"]);
+  assert.equal(await store.repairInstalledComponents(), true);
+  assert.equal(repairs.length, 9);
+
+  // The actual release pins should update just the node and AMST on 0.3.3.
   const ams = readFileSync(new URL("../../.allmystuff-rev", import.meta.url), "utf8").trim();
   const mesh = readFileSync(new URL("../../.myownmesh-rev", import.meta.url), "utf8").trim();
   rows[0].pinned = rows[2].pinned = ams;
   rows[1].pinned = mesh;
-  const expected = ["allmystuff", "myownmesh", "amst"];
+  const expected = ["allmystuff", "amst"];
   assert.equal(await store.repairInstalledComponents(), true);
-  assert.deepEqual(repairs.slice(6), expected);
+  assert.deepEqual(repairs.slice(9), expected);
   assert.deepEqual(store.componentVersions.map(r => r.current), [ams.slice(1), mesh.slice(1), ams.slice(1)]);
   assert.equal(await store.repairInstalledComponents(), true);
-  assert.deepEqual(repairs.slice(6), expected);
+  assert.deepEqual(repairs.slice(9), expected);
 });

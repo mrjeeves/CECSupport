@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "cec-support-service"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "anyhow",
  "dirs",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "cec-support-updater"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "dirs",
  "flate2",
@@ -106,7 +106,7 @@ dependencies = [
 
 [[package]]
 name = "cec-support-wifi"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "serde",
 ]
