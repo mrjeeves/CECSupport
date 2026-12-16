@@ -63,8 +63,8 @@ connected, revoke, maintenance tools, updates, and autostart.
 
 ## Hybrid post-quantum key exchange
 
-CEC Support 0.3.2 uses [AllMyStuff v0.5.5](https://github.com/mrjeeves/AllMyStuff/tree/v0.5.5)
-and [MyOwnMesh v0.4.1](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.1).
+CEC Support 0.3.3 uses [AllMyStuff v0.5.5](https://github.com/mrjeeves/AllMyStuff/tree/v0.5.5)
+and [MyOwnMesh v0.4.2](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.2).
 On compatible desktop connections, MyOwnMesh combines X25519 and ML-KEM-768
 in a TLS 1.3 handshake on the ordered WebRTC data channel. This helps protect
 support messages against someone recording encrypted traffic now and trying
@@ -76,7 +76,7 @@ build requests. Both endpoints need compatible runtimes. The version alone
 cannot confirm which handshake a particular connection used.
 
 Older peers can still connect using classical key exchange. Screen video
-and audio use separate encryption. The [handshake](https://github.com/mrjeeves/MyOwnMesh/blob/v0.4.1/crates/myownmesh-core/src/transport/hybrid.rs)
+and audio use separate encryption. The [handshake](https://github.com/mrjeeves/MyOwnMesh/blob/v0.4.2/crates/myownmesh-core/src/transport/hybrid.rs)
 doesn't change support approvals or what a technician can access.
 
 ## How it's built (reuse, don't clobber)

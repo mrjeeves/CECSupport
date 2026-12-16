@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
@@ -49,11 +50,24 @@ test("an older support install updates the live node and mesh and leaves newer t
   assert.equal(await store.repairInstalledComponents(), true);
   assert.equal(repairs.length, 4);
 
-  // 0.3.1 already has the current mesh. Only the node and AMST need updating.
+  // 0.3.1 already has the mesh shipped with 0.3.2. Only the node and AMST change.
   rows[0].pinned = rows[2].pinned = "v0.5.5";
   assert.equal(await store.repairInstalledComponents(), true);
   assert.deepEqual(repairs.slice(4), ["allmystuff", "amst"]);
   assert.deepEqual(store.componentVersions.map(r => r.current), ["0.5.5", "0.4.1", "0.5.5"]);
   assert.equal(await store.repairInstalledComponents(), true);
   assert.equal(repairs.length, 6);
+
+  // Start from 0.3.2 and exercise the actual release pins, including the
+  // shared AllMyStuff pin for the node and AMST.
+  const ams = readFileSync(new URL("../../.allmystuff-rev", import.meta.url), "utf8").trim();
+  const mesh = readFileSync(new URL("../../.myownmesh-rev", import.meta.url), "utf8").trim();
+  rows[0].pinned = rows[2].pinned = ams;
+  rows[1].pinned = mesh;
+  const expected = ams === "v0.5.5" ? ["myownmesh"] : ["allmystuff", "myownmesh", "amst"];
+  assert.equal(await store.repairInstalledComponents(), true);
+  assert.deepEqual(repairs.slice(6), expected);
+  assert.deepEqual(store.componentVersions.map(r => r.current), [ams.slice(1), mesh.slice(1), ams.slice(1)]);
+  assert.equal(await store.repairInstalledComponents(), true);
+  assert.deepEqual(repairs.slice(6), expected);
 });
