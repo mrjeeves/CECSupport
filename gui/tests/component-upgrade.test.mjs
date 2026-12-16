@@ -48,4 +48,12 @@ test("an older support install updates the live node and mesh and leaves newer t
   assert.deepEqual(store.componentVersions.map(r => r.current), ["0.5.1", "0.4.1", "0.5.1"]);
   assert.equal(await store.repairInstalledComponents(), true);
   assert.equal(repairs.length, 4);
+
+  // 0.3.1 already has the current mesh. Only the node and AMST need updating.
+  rows[0].pinned = rows[2].pinned = "v0.5.5";
+  assert.equal(await store.repairInstalledComponents(), true);
+  assert.deepEqual(repairs.slice(4), ["allmystuff", "amst"]);
+  assert.deepEqual(store.componentVersions.map(r => r.current), ["0.5.5", "0.4.1", "0.5.5"]);
+  assert.equal(await store.repairInstalledComponents(), true);
+  assert.equal(repairs.length, 6);
 });
