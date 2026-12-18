@@ -8,6 +8,7 @@ import type {
 } from "./upstream/performance";
 
 export { isTauri };
+export type { ServiceStatus } from "../types";
 export const isMobile = () => false;
 export async function setWindowTitle(title: string) {
   if (!isTauri()) return;

@@ -30,6 +30,20 @@ const hostOverrides = {
     ['  import BrowserHealth from "./BrowserHealth.svelte";\n', ""],
     ["        {#if app.browserWorkspace}<BrowserHealth />{/if}\n", ""],
   ],
+  // CEC runs only the local Toolbox. Its installer owns the service, and
+  // the node's live health response determines which repairs it can run.
+  "ui/ToolboxWindow.svelte": [
+    ['  import AlwaysOnSection from "./settings/AlwaysOnSection.svelte";\n', ""],
+    ["if (known && service.running && needsElevation)", "if (known && needsElevation)"],
+    ["if (needsElevation || (!remote && service.offline))", "if (needsElevation)"],
+    [/    <p>Some scans and repairs need administrator access\..*<\/p>\n    \{#if remote\}\n.*\n    \{:else\}\n      <AlwaysOnSection serviceOnly \/>\n    \{\/if\}/,
+      `    <p>Some scans and repairs need administrator access.</p>
+    {#if app.serviceInfo?.platform === "windows" && app.serviceInfo.installed}
+      <p>In CEC Support, open Settings → Updates and repair the CEC Support service payload. Then refresh Toolbox status.</p>
+    {:else}
+      <p>Ask your technician to help enable system repairs, then refresh Toolbox status.</p>
+    {/if}`],
+  ],
   "ui/settings/PerformanceSection.svelte": [
     ["Main Performance view uses the Tasks font size.", "Main Performance view font size"],
   ],
@@ -38,7 +52,7 @@ const frontend = [
   "window-frame.svelte.ts", "ui/WindowBar.svelte", "ui/WindowControls.svelte",
   "performance.ts", "performance-monitor.svelte.ts", "performance-settings.svelte.ts",
   "toolbox-alerts.svelte.ts", "toolbox-status.ts", "toolbox-progress.ts", "types.ts", "device-map.ts",
-  "ui/FleetfilesCapacityBar.svelte", "ui/LocalToolboxCard.svelte",
+  "always-on.ts", "ui/tasks/Icon.svelte", "ui/FleetfilesCapacityBar.svelte", "ui/LocalToolboxCard.svelte",
   "ui/PerformanceChart.svelte", "ui/PerformancePopout.svelte", "ui/PerformancePreview.svelte",
   "ui/PerformanceScopeToggle.svelte", "ui/PerformanceTemperature.svelte", "ui/PerformanceThermometer.svelte",
   "ui/PerformanceWorkspace.svelte", "ui/ToolboxRunStatus.svelte", "ui/ToolboxWindow.svelte",

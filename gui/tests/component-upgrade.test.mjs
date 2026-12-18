@@ -75,13 +75,13 @@ test("an older support install updates the live node and mesh and leaves newer t
   assert.equal(await store.repairInstalledComponents(), true);
   assert.equal(repairs.length, 11);
 
-  // From 0.3.4, apply the current pins once and leave the mesh alone.
+  // From 0.3.4, upgrade the node, mesh and AMST once, then stay current.
   const beforeUpgrade = repairs.length;
   const ams = readFileSync(new URL("../../.allmystuff-rev", import.meta.url), "utf8").trim();
   const mesh = readFileSync(new URL("../../.myownmesh-rev", import.meta.url), "utf8").trim();
   rows[0].pinned = rows[2].pinned = ams;
   rows[1].pinned = mesh;
-  const expected = ["allmystuff", "amst"];
+  const expected = ["allmystuff", "myownmesh", "amst"];
   assert.equal(await store.repairInstalledComponents(), true);
   assert.deepEqual(repairs.slice(beforeUpgrade), expected);
   assert.deepEqual(store.componentVersions.map(r => r.current), [ams.slice(1), mesh.slice(1), ams.slice(1)]);
