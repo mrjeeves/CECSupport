@@ -96,6 +96,7 @@ export interface ToolboxCheck {
   id: string;
   title: string;
   state: "passed" | "attention" | "issue" | "unknown";
+  unsupported?: boolean;
   summary: string;
   checked_at: number | null;
   last_update_at?: number;

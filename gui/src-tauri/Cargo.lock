@@ -101,8 +101,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-bridge"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "allmystuff-graph",
  "allmystuff-inventory",
@@ -111,8 +111,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-cec-consent"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "allmystuff-cec-protocol",
  "serde",
@@ -122,8 +122,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-cec-protocol"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "serde",
  "serde_json",
@@ -132,8 +132,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-graph"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "serde",
  "serde_json",
@@ -142,8 +142,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-inventory"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "serde",
  "serde_json",
@@ -153,8 +153,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-node"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "allmystuff-bridge",
  "allmystuff-cec-consent",
@@ -223,8 +223,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-peer"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "allmystuff-graph",
  "base64 0.22.1",
@@ -236,12 +236,12 @@ dependencies = [
 [[package]]
 name = "allmystuff-pixels"
 version = "0.1.0"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 
 [[package]]
 name = "allmystuff-protocol"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "allmystuff-graph",
  "dirs 5.0.1",
@@ -251,8 +251,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-session"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "allmystuff-graph",
  "allmystuff-protocol",
@@ -263,8 +263,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-updater"
-version = "0.5.9"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.9#13348fcd83a12de667e197d92a22588b125f4576"
+version = "0.5.11"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.11#da05444fa12d2aa0872dc43534844390ee1395ab"
 dependencies = [
  "dirs 5.0.1",
  "flate2",
