@@ -142,9 +142,23 @@ repair never silently changes that consent/startup policy.
 
 ## Toolbox execution boundary
 
-Rust creates and foregrounds the dedicated Toolbox window (`?toolbox=1`). The
-UI submits a fixed `ToolboxAction` ID. The backend selects a platform-specific
-command from its allowlist and owns its executable and arguments.
+Rust opens the dedicated Toolbox window (`?ams-toolbox`). It sends local
+operations through `ams_toolbox`. The shared AMS node owns the catalog,
+executable paths, arguments, permission checks, progress, and Fix All planner.
+
+On Windows, Toolbox checks live node permissions before an administrator tool
+or Fix All. Only the local Toolbox window can call `toolbox_enable_repairs`.
+This takes no arguments and uses CEC Support's service installer. Windows
+prompts for the service action through `ShellExecuteExW` with `runas`. The
+desktop keeps its normal token. CEC releases its own temporary node after
+approval and serializes the handoff with the reconnect loop. An installed
+AllMyStuff runtime retains ownership. Toolbox rechecks live access before
+submitting the selected action. Declining never submits that action.
+
+### Legacy Toolbox
+
+Only nodes that do not recognize the Toolbox command use `?toolbox`. In
+this compatibility window, the UI submits a fixed `ToolboxAction` ID.
 
 SFC, DISM, online CHKDSK, DNS flush, and the administrator-only Windows tools
 launch through the bundled `amst.exe --admin --run` path in a real visible

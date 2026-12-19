@@ -30,19 +30,49 @@ const hostOverrides = {
     ['  import BrowserHealth from "./BrowserHealth.svelte";\n', ""],
     ["        {#if app.browserWorkspace}<BrowserHealth />{/if}\n", ""],
   ],
-  // CEC runs only the local Toolbox. Its installer owns the service, and
-  // the node's live health response determines which repairs it can run.
+  // Keep AMS's normal launch, polling and Fix All planner. CEC owns the
+  // local Windows service prompt and must not open AMS Always On settings.
   "ui/ToolboxWindow.svelte": [
-    ['  import AlwaysOnSection from "./settings/AlwaysOnSection.svelte";\n', ""],
-    ["if (known && service.running && needsElevation)", "if (known && needsElevation)"],
-    ["if (needsElevation || (!remote && service.offline))", "if (needsElevation)"],
-    [/    <p>Some scans and repairs need administrator access\..*<\/p>\n    \{#if remote\}\n.*\n    \{:else\}\n      <AlwaysOnSection serviceOnly \/>\n    \{\/if\}/,
-      `    <p>Some scans and repairs need administrator access.</p>
-    {#if app.serviceInfo?.platform === "windows" && app.serviceInfo.installed}
-      <p>In CEC Support, open Settings → Updates and repair the CEC Support service payload. Then refresh Toolbox status.</p>
-    {:else}
-      <p>Ask your technician to help enable system repairs, then refresh Toolbox status.</p>
-    {/if}`],
+    ['  import AlwaysOnSection from "./settings/AlwaysOnSection.svelte";', '  import ToolboxAccess from "../../ToolboxAccess.svelte";'],
+    ['  import { alwaysOnStatus } from "../always-on";\n', ""],
+    [/  const service = \$derived\(alwaysOnStatus.*\n  let setupDialog: HTMLDialogElement;\n  let setup = \$state\(false\);/,
+      '  let access: ToolboxAccess;\n  const localWindows = $derived(!remote && navigator.platform.startsWith("Win"));'],
+    ["event.key === toolboxStatusKey && !fixing", "event.key === toolboxStatusKey && !fixing && !checkingService"],
+    [/  async function requestFixAll\(\) \{[\s\S]*?(?=  async function startFixAll\(\))/,
+      `  async function repairAccess(tool?: ToolboxTool) {
+    if (!localWindows) return tool ? canElevate : !needsElevation || canRunWithoutSetup;
+    if (checkingService || disposed) return false;
+    checkingService = true;
+    const ready = async () => {
+      if (!(await refreshHealth())) throw new Error(healthError || "Waiting for Toolbox status. Please try again.");
+      return tool ? canElevate : !needsElevation;
+    };
+    try {
+      return await access.request(tool?.title ?? "Fix All", () => !tool && canRunWithoutSetup, ready);
+    } catch (reason) {
+      if (!disposed) error = String(reason);
+      return false;
+    } finally {
+      checkingService = false;
+    }
+  }
+
+  async function requestFixAll() {
+    if (!canFix || disposed || !(await repairAccess())) return;
+    if (!disposed) await startFixAll();
+  }
+
+`],
+    ["if (toolBusy(tool.id) || (tool.elevated && !canElevate)) return;",
+      "if (toolBusy(tool.id) || checkingService || disposed) return;"],
+    ["      if (remote && tool.remote_window) {",
+      "      if (tool.elevated && (!(await repairAccess(tool)) || disposed)) return;\n      if (remote && tool.remote_window) {"],
+    [/\(fixing && !tool\.open\) \|\| toolBusy\(tool\.id\) \|\| \(tool\.elevated && !canElevate\)/g,
+      "checkingService || (fixing && !tool.open) || toolBusy(tool.id) || (tool.elevated && !canElevate && !localWindows)"],
+    ["disabled={healthLoading || recentEventsLoading || fixing}", "disabled={checkingService || healthLoading || recentEventsLoading || fixing}"],
+    ['{fixing ? "Fixing…" : "Fix All"}', '{fixing ? "Fixing…" : checkingService && !starting.length ? "Checking…" : "Fix All"}'],
+    [/<dialog bind:this=\{setupDialog\}[\s\S]*?<\/dialog>/, '<ToolboxAccess bind:this={access} />'],
+    [/  dialog \{ width:[\s\S]*?(?=  \.toolbox \{)/, ""],
   ],
   "ui/settings/PerformanceSection.svelte": [
     ["Main Performance view uses the Tasks font size.", "Main Performance view font size"],

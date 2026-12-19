@@ -328,6 +328,36 @@ pub(crate) fn open_toolbox_reference(window: Window, url: &str) -> Result<(), St
         .map_err(|error| error.to_string())
 }
 
+/// Only a local Toolbox action can request the CEC service handoff. No
+/// executable, tool name, argument list or remote peer crosses this boundary.
+#[tauri::command]
+pub(crate) async fn toolbox_enable_repairs(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    if window.label() != "toolbox" || !cfg!(windows) {
+        return Err("Repair setup is only available in the local Windows Toolbox.".into());
+    }
+    // An installed AMS desktop owns its node until it exits. Installing a
+    // competing service cannot change that process's Windows permissions.
+    let owner = state
+        .node
+        .request("runtime_owner", json!({}))
+        .await
+        .map_err(|_| "Toolbox is reconnecting. Try again in a moment.")?;
+    if owner["owner"] != allmystuff_node::node_control::RuntimeOwner::CecSupportBundled.as_str() {
+        return Err("AllMyStuff is running Toolbox without repair access. Quit AllMyStuff on this PC, then try again in CEC Support.".into());
+    }
+    let result = crate::service_install(state).await?;
+    if result["ok"] != true {
+        return Err(result["output"]
+            .as_str()
+            .unwrap_or("CEC Support service setup failed.")
+            .into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) async fn ams_toolbox(
     window: Window,

@@ -86,6 +86,8 @@ mod traffic_capture;
 mod window_behavior;
 #[path = "../../src/ams/upstream/native/window_frame/mod.rs"]
 mod window_frame;
+#[cfg(windows)]
+mod windows_service_prompt;
 mod workspaces;
 
 /// The AllMyStuff version this build pins its bundled `allmystuff-serve` at,
@@ -105,7 +107,9 @@ struct AppState {
     node: Arc<NodeClient>,
     performance: workspaces::Performance,
     performance_settings: performance_settings::Store,
-    node_child: Mutex<Option<NodeChild>>,
+    node_child: Arc<Mutex<Option<NodeChild>>>,
+    /// Keep the reconnect loop from reclaiming the pipe during a service handoff.
+    service_handoff: tokio::sync::Mutex<()>,
     /// Serialises user-initiated repairs of a stale KVM site mapping.
     kvm_tunnel_repair: tokio::sync::Mutex<()>,
     /// Opt-in "keep running in the background": when set, closing the window
@@ -1958,41 +1962,7 @@ fn service_mutate_blocking(verb: &str) -> Result<Value, String> {
 /// the work (`--service-do <verb>`, handled in [`main`]). Still no external CLI.
 #[cfg(windows)]
 fn service_mutate_blocking(verb: &str) -> Result<Value, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("locating CEC Support: {e}"))?;
-    let exe = exe.to_string_lossy().replace('\'', "''");
-    let profile = dirs::home_dir()
-        .ok_or_else(|| "couldn't resolve the current Windows profile".to_string())?
-        .to_string_lossy()
-        .replace('\'', "''");
-    let cec_home = default_cec_home().to_string_lossy().replace('\'', "''");
-    let sid = current_windows_user_sid()?.replace('\'', "''");
-    let elevated_args = format!(
-        "--service-do {verb} --service-profile \"{profile}\" --service-home \"{cec_home}\" --service-sid {sid}"
-    )
-    .replace('\'', "''");
-    let ps = format!(
-        "try {{ $p = Start-Process -FilePath '{exe}' -ArgumentList '{elevated_args}' \
-         -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode }} \
-         catch {{ exit 1223 }}"
-    );
-    use std::os::windows::process::CommandExt as _;
-    let out = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
-        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-        .output()
-        .map_err(|e| format!("launching elevated CEC Support: {e}"))?;
-    let code = out.status.code().unwrap_or(-1);
-    if code == 1223 {
-        return Err("Administrator approval was declined.".to_string());
-    }
-    Ok(json!({
-        "ok": code == 0,
-        "output": if code == 0 {
-            format!("service {verb}: done")
-        } else {
-            format!("service {verb} failed (exit {code})")
-        },
-    }))
+    windows_service_prompt::run(verb, || {})
 }
 
 #[cfg(windows)]
@@ -2013,11 +1983,27 @@ fn current_windows_user_sid() -> Result<String, String> {
 
 #[tauri::command]
 async fn service_install(state: State<'_, AppState>) -> Result<Value, String> {
-    // An upgraded install may still have a GUI-owned node on the pipe. Release
-    // it before the elevated installer starts the replacement service; doing
-    // this afterwards lets both processes race to become the machine node.
-    state.node_child.lock().take();
-    let result = service_mutate("install").await;
+    let _handoff = state.service_handoff.try_lock().map_err(|_| {
+        "CEC Support is already reconnecting. Please try again in a moment.".to_string()
+    })?;
+    #[cfg(windows)]
+    let result = {
+        // Keep the current session alive while the customer decides. Only the
+        // GUI's own temporary node may be released, never an installed AMS node.
+        let child = state.node_child.clone();
+        tokio::task::spawn_blocking(move || {
+            windows_service_prompt::run("install", || {
+                child.lock().take();
+            })
+        })
+        .await
+        .map_err(|error| format!("service install task failed: {error}"))?
+    };
+    #[cfg(not(windows))]
+    let result = {
+        state.node_child.lock().take();
+        service_mutate("install").await
+    };
     let installed = result
         .as_ref()
         .ok()
@@ -2027,10 +2013,14 @@ async fn service_install(state: State<'_, AppState>) -> Result<Value, String> {
     if installed && !wait_for_node().await {
         tracing::warn!("installed CEC host did not become ready within the startup grace window");
     }
-    if !installed || !NodeClient::probe().await {
-        // UAC cancellation or a failed replacement must not strand a machine
-        // that was working through the temporary GUI-owned node. The same
-        // fallback covers a service that installs but never becomes ready.
+    // Declining UAC leaves a working GUI node untouched. Only restore a
+    // fallback if a handoff actually left the machine without a live node.
+    let own_alive = state
+        .node_child
+        .lock()
+        .as_mut()
+        .is_some_and(NodeChild::is_alive);
+    if !own_alive && !NodeClient::probe().await {
         if let Ok(Some(child)) = ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
             state.node_child.lock().replace(child);
         }
@@ -2666,9 +2656,11 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 /// respawn body. A fresh serve isn't on the area, and `cec_online` is
 /// idempotent, so re-joining is always safe.
 async fn respawn_and_rehost(app: &tauri::AppHandle, node: &NodeClient) {
+    let state = app.state::<AppState>();
+    let _handoff = state.service_handoff.lock().await;
     match ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
         Ok(Some(child)) => {
-            app.state::<AppState>().node_child.lock().replace(child);
+            state.node_child.lock().replace(child);
         }
         Ok(None) => {}
         Err(e) => tracing::warn!("couldn't bring the node back up: {e:#}"),
@@ -2826,6 +2818,7 @@ fn run_gui() -> ExitCode {
             toolbox_run,
             toolbox_log_download,
             workspaces::ams_toolbox,
+            workspaces::toolbox_enable_repairs,
             workspaces::set_performance_foreground,
             workspaces::performance_sampling,
             workspaces::performance_history,
@@ -2952,7 +2945,8 @@ fn run_gui() -> ExitCode {
                 node: node.clone(),
                 performance,
                 performance_settings,
-                node_child: Mutex::new(None),
+                node_child: Arc::new(Mutex::new(None)),
+                service_handoff: tokio::sync::Mutex::new(()),
                 kvm_tunnel_repair: tokio::sync::Mutex::new(()),
                 keep_background: std::sync::atomic::AtomicBool::new(settings.keep_background),
             });

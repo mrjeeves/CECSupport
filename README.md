@@ -50,11 +50,10 @@ Linux build targets, release order, and desktop runtime checks are in
    of CEC Support, AllMyStuff Serve, MyOwnMesh Serve, AMSTerm, Crucible, and any
    installed service payload. Every row has its own Update or Repair action, so
    an older shared backend cannot hide behind a current GUI version.
-7. **Toolbox.** Run local checks, open desktop diagnostics, and export a service
-   log. On Windows, SFC, DISM, the online CHKDSK scan, and DNS flush run in
-   visible administrator terminals, and **Show Advanced** includes the bundled
-   **Crucible Tests** hardware-test console. On Linux, the Toolbox shows the
-   available system, storage, networking, and desktop tools.
+7. **Toolbox.** Run local checks and repairs, open desktop diagnostics, and
+   review results. On Windows, Toolbox can request administrator access for
+   individual tools or **Fix All**. On Linux, the Toolbox shows the available
+   system, storage, networking, and desktop tools.
 
 It is **customer-only**. It never browses or dials anyone (that's the
 technician's AllMyStuff app) — no graph, no fleets, no file browser, no
@@ -119,19 +118,23 @@ that prerequisite visible and can request the pinned node update in place.
 
 ## Toolbox and privilege boundary
 
-The webview sends a fixed action ID. Rust selects a command for the local
-operating system. Windows administrator repairs launch through the bundled
-`amst.exe --admin --run` path in a visible console and stream a transcript into
-the Toolbox. Linux checks run as the signed-in user with live output in the
-same window. Each run has its own progress card, and check output can be
-exported from the session history.
+Open Toolbox normally. If a Windows scan or repair needs additional access,
+choose **Request administrator access** and approve the Windows prompt.
+This installs or repairs the CEC Support background service, which starts
+with Windows. Toolbox checks the connection and continues the selected
+action. Cancelling leaves it unstarted. When **Fix All** has checks it can
+run without administrator access, you can choose **Run available checks only**.
 
-Crucible is bundled as its upstream portable archive, including PresentMon and
-LibreHardwareMonitor. The release pins both its version and SHA-256; CEC Support
-verifies the archive and materializes the complete runtime under
-`CEC_SUPPORT_HOME/tools/crucible/<version>` before launching it elevated. The
-Crucible row in Updates can repair that materialized payload without replacing
-the whole app.
+If AllMyStuff is already providing the connection without administrator
+access, quit AllMyStuff on that PC and choose **Try again** in Toolbox.
+CEC Support leaves the other app's connection under its control.
+
+The local AMS node selects commands from a fixed list and enforces access
+for each action. Linux checks run as the signed-in user.
+
+The AMS Toolbox requires the protected AllMyStuff Always On installation for
+**Crucible Tests**. The Crucible row in Updates repairs the separate bundled
+payload used by the legacy Toolbox.
 
 ## Installation
 
