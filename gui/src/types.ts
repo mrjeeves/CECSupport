@@ -187,6 +187,9 @@ export interface ServiceStatus {
   scope?: string;
   service_name?: string;
   installed: boolean;
+  // The shared AMS views distinguish an unknown state from a stopped service.
+  running?: boolean;
+  enabled?: boolean;
 }
 
 /** The result of a service mutation (install / uninstall / …). */

@@ -15,13 +15,25 @@ export const app = {
     return isTauri() && (getCurrentWindow().label !== "main" || store.online);
   },
   get settingsOpen() { return store.view === "settings"; },
-  get serviceInfo(): { installed: boolean; running?: boolean } | null { return store.service; },
+  get serviceInfo() { return store.service; },
+  get serviceBusy() { return store.busy || store.componentBusy === "cec_service"; },
   get localNode() {
-    return store.computerName ? { id: "local", label: store.computerName, features: [] as string[] } : undefined;
+    return store.computerName ? {
+      id: "local",
+      label: store.computerName,
+      features: [] as string[],
+      summary: store.specs ? { os: store.specs.os } : undefined,
+    } : undefined;
   },
   get settingsTab() { return settingsPage; },
   set settingsTab(page: "performance" | "font_size") { settingsPage = page; },
-  async loadServiceStatus() { store.service = await serviceStatus(); },
+  async loadServiceStatus() {
+    const status = await serviceStatus();
+    store.service = status;
+    return status !== null;
+  },
+  markChatRead(peer: string) { store.markChatRead(peer); },
+  supportChatUnread(peer: string) { return store.chatUnreadFor(peer); },
   // The network action is labelled "Support settings" in the CEC host.
   openTask(_task: "networking") { store.openSettings(); },
   openSettings(page: "performance") {

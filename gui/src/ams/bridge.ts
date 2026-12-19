@@ -8,6 +8,7 @@ import type {
 } from "./upstream/performance";
 
 export { isTauri };
+export type { ServiceStatus } from "../types";
 export const isMobile = () => false;
 export async function setWindowTitle(title: string) {
   if (!isTauri()) return;
@@ -95,6 +96,7 @@ export interface ToolboxCheck {
   id: string;
   title: string;
   state: "passed" | "attention" | "issue" | "unknown";
+  unsupported?: boolean;
   summary: string;
   checked_at: number | null;
   last_update_at?: number;
