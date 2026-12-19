@@ -101,8 +101,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-bridge"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "allmystuff-graph",
  "allmystuff-inventory",
@@ -111,8 +111,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-cec-consent"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "allmystuff-cec-protocol",
  "serde",
@@ -122,8 +122,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-cec-protocol"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "serde",
  "serde_json",
@@ -132,8 +132,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-graph"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "serde",
  "serde_json",
@@ -142,8 +142,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-inventory"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "serde",
  "serde_json",
@@ -153,8 +153,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-node"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "allmystuff-bridge",
  "allmystuff-cec-consent",
@@ -223,8 +223,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-peer"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "allmystuff-graph",
  "base64 0.22.1",
@@ -236,12 +236,12 @@ dependencies = [
 [[package]]
 name = "allmystuff-pixels"
 version = "0.1.0"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 
 [[package]]
 name = "allmystuff-protocol"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "allmystuff-graph",
  "dirs 5.0.1",
@@ -251,8 +251,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-session"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "allmystuff-graph",
  "allmystuff-protocol",
@@ -263,8 +263,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-updater"
-version = "0.5.12"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.12#14f49998e88e3291d60572e027ffcdd9f3dc6f79"
+version = "0.5.15"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.5.15#bf10e478d654e09a54a0f2e6612ecfdf43e8b29f"
 dependencies = [
  "dirs 5.0.1",
  "flate2",
@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "cec-support"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "allmystuff-cec-consent",
  "allmystuff-cec-protocol",
@@ -972,7 +972,7 @@ dependencies = [
 
 [[package]]
 name = "cec-support-service"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
@@ -983,7 +983,7 @@ dependencies = [
 
 [[package]]
 name = "cec-support-updater"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "dirs 5.0.1",
  "flate2",
@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "cec-support-wifi"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "serde",
 ]
