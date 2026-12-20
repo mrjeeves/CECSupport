@@ -94,7 +94,11 @@
   }
   .toolbox :global(.toolbox-launch:active) { transform: none; }
   .toolbox :global(.toolbox-card:hover) { border-color: var(--accent); }
+  /* Keep the alert visible without running a permanent animation in the
+     overview or repainting the visually hidden launch label. */
+  .toolbox :global(.attention-dot)::after { animation-iteration-count: 1; }
   .toolbox :global(.toolbox-label) {
+    animation: none;
     position: absolute;
     width: 1px;
     height: 1px;

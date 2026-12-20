@@ -80,6 +80,10 @@ mod secondary_window;
 mod toolbox_linux;
 #[path = "../../src/ams/upstream/native/traffic_capture.rs"]
 mod traffic_capture;
+// AMS 0.5.17 predates this helper. Switch to the identical upstream module
+// in sync-ams-ui.mjs with the next AMS pin that includes it.
+#[cfg(windows)]
+mod webview_memory;
 // The pinned AMS module also defines defaults for its own tray behavior.
 #[allow(dead_code, clippy::derivable_impls)]
 #[path = "../../src/ams/upstream/native/window_behavior.rs"]
@@ -2607,6 +2611,8 @@ fn reveal_main_window(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
+        #[cfg(windows)]
+        webview_memory::sync(app);
         let _ = w.set_focus();
     }
 }
@@ -2900,6 +2906,13 @@ fn run_gui() -> ExitCode {
                         window.app_handle().exit(0);
                     }
                 }
+                #[cfg(windows)]
+                if matches!(
+                    event,
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::CloseRequested { .. }
+                ) {
+                    webview_memory::sync(window.app_handle());
+                }
             }
         })
         .setup(move |app| {
@@ -2952,6 +2965,10 @@ fn run_gui() -> ExitCode {
             });
             if !minimized {
                 reveal_main_window(app.handle());
+            }
+            #[cfg(windows)]
+            if minimized {
+                webview_memory::sync(app.handle());
             }
 
             // New NSIS installs are provisioned by the installer hook. Existing

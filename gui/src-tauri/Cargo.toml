@@ -115,6 +115,7 @@ gtk = "0.18"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSResponder", "NSWindow", "objc2-core-foundation"] }
 
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.38"
 windows-service = "0.7"
 windows-sys = { version = "0.60", features = [
   "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_System_Threading",
