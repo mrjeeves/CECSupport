@@ -3,10 +3,13 @@
   import PerformancePreview from "./upstream/ui/PerformancePreview.svelte";
 
   let { monitor, open }: { monitor: PerformanceMonitor; open: () => void } = $props();
+  const system = $derived(monitor.scope === "system");
+  const description = $derived(system ? "Usage across the whole computer"
+    : "Combined usage of CEC Support, AllMyStuff and MyOwnMesh, including their webviews and services. Expand the popout to see Processes.");
 </script>
 
 <button class="card performance-card" class:live={monitor.history.length > 0}
-  aria-label="Open Performance popout" onclick={open}>
+  aria-label={`Open Performance popout. ${description}`} title={description} onclick={open}>
   <span class="caption">
     <span class="icon" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -14,7 +17,7 @@
       </svg>
     </span>
     <strong>Performance</strong>
-    <span class="scope">{monitor.scope === "system" ? "System" : "AllMyStuff"}</span>
+    <span class="scope">{system ? "System" : "Combined"}</span>
     <span class="arrow" aria-hidden="true">↗</span>
   </span>
   <span class="plot">
