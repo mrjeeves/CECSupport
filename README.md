@@ -155,6 +155,9 @@ See [Linux requirements and runtime checks](docs/LINUX-SUPPORT.md).
 
 ### Windows
 
+For an optional branded Windows x64 setup, see the
+[preview and build instructions](scripts/windows-setup/README.md).
+
 CEC Support installs like any other app: the customer downloads the **installer
 (`setup.exe`)** from [support.cec.direct](https://support.cec.direct) and
 double-clicks it. **No terminal, no separate downloads, nothing to piece
