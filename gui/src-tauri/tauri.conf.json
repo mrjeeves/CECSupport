@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Critical Support",
+  "productName": "CEC Support",
   "identifier": "direct.cec.support",
   "build": {
     "frontendDist": "../dist",

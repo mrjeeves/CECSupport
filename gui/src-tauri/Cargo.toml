@@ -27,6 +27,10 @@ repository = "https://github.com/mrjeeves/CECSupport"
 name = "cec-support"
 path = "src/main.rs"
 
+[features]
+# Visual-only Windows review build. Requires the matching workspace to dock.
+shared-workspace = []
+
 [build-dependencies]
 cc = "1"
 tauri-build = { version = "2", features = [] }

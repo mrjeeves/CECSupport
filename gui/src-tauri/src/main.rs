@@ -2649,6 +2649,23 @@ async fn update_set_prefs(prefs: Value) -> Result<Value, String> {
 
 /// Bring the main window to the front (single-instance hand-off, tray click).
 fn reveal_main_window(app: &tauri::AppHandle) {
+    #[cfg(cec_desktop_dock)]
+    {
+        let handle = app.clone();
+        if app
+            .run_on_main_thread(move || {
+                dock::reveal_parked();
+                show_main_window(&handle);
+            })
+            .is_ok()
+        {
+            return;
+        }
+    }
+    show_main_window(app);
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();

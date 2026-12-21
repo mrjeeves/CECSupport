@@ -12,6 +12,8 @@
   import { frame } from "../ams/upstream/window-frame.svelte";
   import WindowControls from "../ams/upstream/ui/WindowControls.svelte";
   import { connectPerformanceSettings } from "../ams/upstream/performance-settings.svelte";
+  import { performancePercent, performanceTrendValue } from "../ams/upstream/performance";
+  import { humanBytes } from "../ams/upstream/types";
   import { usePerformanceMonitor } from "../ams/upstream/performance-monitor.svelte";
   import { monitorToolbox } from "../ams/upstream/toolbox-alerts.svelte";
   import { onPerformanceDestination, openPerformanceWindow, toolboxHealth } from "../ams/bridge";
@@ -24,6 +26,9 @@
   // Schedule once in the main window, independently of Overview navigation.
   monitorToolbox(true);
   const latestPerformance = $derived(performance.history.at(-1));
+  const cpu = $derived(performanceTrendValue(latestPerformance, "cpu", performance.scope));
+  const memory = $derived(performanceTrendValue(latestPerformance, "memory", performance.scope));
+  const scope = $derived(performance.scope === "system" ? "System" : "Combined");
   const connected = $derived(store.liveSessions.some(({ state }) => state === "active"));
   const supportStatus = $derived(store.demo ? "Preview"
     : connected ? "Technician connected"
@@ -159,6 +164,17 @@
     </div>
   </main>
 
+  <footer class="workspace-footer" inert={!!request || !!store.confirmDialog || !!store.updateRepair}>
+    <span class="version">{store.version ? "v" + store.version : "Critical Support"}</span>
+    <button type="button" onclick={openPerformancePopout}
+      title={scope === "System" ? "Whole computer usage" : "Critical Support, AllMyStuff and MyOwnMesh combined"}>
+      <span>{scope}</span>
+      <span>CPU <b>{performancePercent(cpu)}</b></span>
+      <span>RAM <b>{memory === null ? "—" : humanBytes(memory)}</b></span>
+      <span aria-label="Open Performance">ⓘ</span>
+    </button>
+  </footer>
+
   {#if request}
     <ApproveModal {request} />
   {/if}
@@ -283,7 +299,7 @@
   .shell.with-frame {
     display: grid;
     position: relative;
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   }
   .with-frame > :global(.scrim), .with-frame > .update-curtain {
     position: absolute;
@@ -514,6 +530,40 @@
   }
   @media (max-width: 30rem) {
     .topbar .brand .status { display: none; }
+  }
+  /* The host owns the footer inside its viewport. The dock owns the outer seam. */
+  .workspace-footer { display: none; }
+  :global(html:is([data-workspace="standalone"], [data-workspace="grouped"])) .workspace-footer {
+    display: flex;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: space-between;
+    height: 38px;
+    flex: 0 0 38px;
+    padding: 0 clamp(8px, 2%, 20px);
+    border-top: 1px solid #302c47;
+    background: #090914;
+    color: #aaaac2;
+    font: 500 11px/14px "IBM Plex Mono", Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  :global(html:is([data-workspace="standalone"], [data-workspace="grouped"])) .topbar.framed {
+    min-height: clamp(34px, min(5.37vw, 8.45dvh), 48px);
+    border-bottom-color: #302c47;
+  }
+  .workspace-footer .version { overflow: hidden; text-overflow: ellipsis; }
+  .workspace-footer button {
+    display: flex; align-items: center; gap: 10px; font: inherit;
+    cursor: pointer; color: #cdcce0; background: transparent; border: 0; padding: 5px 0;
+  }
+  .workspace-footer button:is(:hover, :focus-visible) { color: #48e9ff; }
+  .workspace-footer button span:first-child { padding-right: 10px; border-right: 1px solid #393752; }
+  .workspace-footer b { display: inline-block; min-width: 6ch; font-weight: 500; color: #86ecff; }
+  .workspace-footer span:nth-child(3) b { min-width: 9ch; color: #e2c1ff; }
+  @media (max-width: 390px) {
+    .workspace-footer button { gap: 5px; }
+    .workspace-footer b, .workspace-footer span:nth-child(3) b { min-width: 0; }
   }
   .toast {
     position: fixed;

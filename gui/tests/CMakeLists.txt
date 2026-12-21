@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(SupportDockCheck LANGUAGES CXX)
 add_executable(SupportDockCheck dock-windows.cpp)
-target_compile_features(SupportDockCheck PRIVATE cxx_std_17)
+target_compile_features(SupportDockCheck PRIVATE cxx_std_20)
 target_compile_definitions(SupportDockCheck PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
 target_compile_options(SupportDockCheck PRIVATE /utf-8 /permissive-)
 configure_file(../src-tauri/icons/icon.ico icon.ico COPYONLY)

@@ -12,10 +12,13 @@ pub(crate) fn sync(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    let (Ok(visible), Ok(minimized)) = (window.is_visible(), window.is_minimized()) else {
+    // Query the real HWND, including changes made directly by the dock.
+    let Ok(hwnd) = window.hwnd() else {
         return;
     };
-    let target = if visible && !minimized {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
+    let visible = unsafe { IsWindowVisible(hwnd.0) != 0 && IsIconic(hwnd.0) == 0 };
+    let target = if visible {
         COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
     } else {
         COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW

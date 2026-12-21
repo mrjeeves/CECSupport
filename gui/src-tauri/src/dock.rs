@@ -10,8 +10,9 @@ use windows_sys::Win32::{
     UI::{
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::{
-            GetParent, RegisterWindowMessageW, SetWindowPos, SIZE_MINIMIZED, SWP_NOACTIVATE,
-            SWP_NOZORDER, WM_NCDESTROY, WM_SIZE,
+            GetParent, GetPropW, RegisterWindowMessageW, SetWindowPos, ShowWindow, SIZE_MINIMIZED,
+            SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
+            WINDOWPOS, WM_NCDESTROY, WM_SIZE, WM_WINDOWPOSCHANGED,
         },
     },
 };
@@ -24,6 +25,7 @@ thread_local! {
 
 extern "system" {
     fn CecDockAttach(root: RawWindow, id: u32) -> i32;
+    #[cfg(not(feature = "shared-workspace"))]
     fn CecMarketplaceAttach(root: RawWindow) -> i32;
     fn CecDockArea(root: RawWindow, rect: *mut RECT) -> i32;
     fn CecDockUpdate(root: RawWindow, stage: u32);
@@ -114,7 +116,30 @@ unsafe extern "system" fn subclass(
             }
         }
     }
+    // Direct Win32 parking can bypass Tao resize events on same-size tab swaps.
+    if msg == WM_WINDOWPOSCHANGED
+        && lp != 0
+        && (*(lp as *const WINDOWPOS)).flags & (SWP_HIDEWINDOW | SWP_SHOWWINDOW) != 0
+    {
+        if let Some(host) = HOST.with(|slot| slot.borrow().clone()) {
+            if host.root == hwnd {
+                crate::webview_memory::sync(host.main.app_handle());
+            }
+        }
+    }
     result
+}
+
+// UI thread only. Tao can still believe a parked main window is visible.
+// A native show lets the dock take its own tab before the ordinary focus request.
+pub fn reveal_parked() {
+    if let Some(host) = HOST.with(|slot| slot.borrow().clone()) {
+        unsafe {
+            if !GetPropW(host.root, windows_sys::w!("CEC.Workspace.1.Parked")).is_null() {
+                ShowWindow(host.root, SW_SHOWNOACTIVATE);
+            }
+        }
+    }
 }
 
 pub fn attach(app: &tauri::AppHandle) {
@@ -141,6 +166,7 @@ pub fn attach(app: &tauri::AppHandle) {
             main,
         };
         HOST.with(|slot| slot.replace(Some(host.clone())));
+        #[cfg(not(feature = "shared-workspace"))]
         if CecMarketplaceAttach(root.0) == 0 {
             tracing::warn!("Applications drawer unavailable");
         }

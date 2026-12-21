@@ -25,6 +25,7 @@ int main() {
     auto support = hidden(4, L"Critical Support", domain);
     CHECK(support && CecMarketplaceAttach(support->root));
     auto& tray = static_cast<Tray&>(*support->tray);
+    CHECK(!tray.panel && !tray.open && !tray.job);
     CHECK(count == 3 && products[0].id == 4 && !products[0].upgrade);
     CHECK(products[1].id == 1 && products[2].id == 2);
     RECT area{};
@@ -97,6 +98,17 @@ int main() {
     };
     CHECK(selectPeer(support, rgb));
     CHECK(selectPeer(rgb, support));
+    // A local approval, tray Show and second launch all enter the same native
+    // reveal path. Supply the notification directly without showing a HWND.
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        CHECK(selectPeer(support, rgb));
+        SendMessageW(support->root, WM_SHOWWINDOW, TRUE, 0);
+        rgb->reconcile();
+        CHECK(!cec::get(support->root, cec::parked));
+        CHECK(cec::get(rgb->root, cec::parked));
+        CHECK(support->same(rgb->root) && support->rows.size() == 2);
+        CHECK(CecDockArea(support->root, &area) && area.top > 0);
+    }
     CHECK(CecDockArea(support->root, &area) && !area.left && area.top > 0);
     CHECK(!IsWindowVisible(support->root) && !IsWindowVisible(rgb->root));
     auto icon = reinterpret_cast<HICON>(SendMessageW(support->root, WM_SETICON, ICON_BIG, 0));

@@ -124,19 +124,32 @@ fn main() {
         println!("cargo:rerun-if-changed=dock");
         println!("cargo:rerun-if-changed=../scripts/stage-drawer.mjs");
         println!("cargo:rustc-cfg=cec_desktop_dock");
+        let shared = env::var_os("CARGO_FEATURE_SHARED_WORKSPACE").is_some();
+        let source = if shared {
+            // Direct Cargo checks do not go through Tauri CLI's --config merge.
+            // Do not let stale staging files sneak into a release bundle.
+            if env::var_os("TAURI_CONFIG").is_none() {
+                env::set_var("TAURI_CONFIG", include_str!("tauri.shared.conf.json"));
+            }
+            "dock/Connector.cpp"
+        } else {
+            "dock/Support.cpp"
+        };
         cc::Build::new()
             .cpp(true)
-            .file("dock/Support.cpp")
+            .file(source)
             .define("UNICODE", None)
             .define("_UNICODE", None)
             .define("_WIN32_WINNT", "0x0A00")
-            .flags(["/std:c++17", "/EHsc", "/utf-8", "/permissive-"])
+            .flags(["/std:c++20", "/EHsc", "/utf-8", "/permissive-"])
             .compile("cec_dock");
-        let status = Command::new("node")
-            .arg("../scripts/stage-drawer.mjs")
-            .status()
-            .expect("Node is required to stage the Windows drawer");
-        assert!(status.success(), "Windows drawer staging failed");
+        if !shared {
+            let status = Command::new("node")
+                .arg("../scripts/stage-drawer.mjs")
+                .status()
+                .expect("Node is required to stage the Windows drawer");
+            assert!(status.success(), "Windows drawer staging failed");
+        }
     }
     // The runtime uses the target triple to find a dev-staged sidecar name.
     println!("cargo:rustc-env=DAEMON_SIDECAR_TRIPLE={}", target_triple());

@@ -58,10 +58,14 @@ const UINT tearBegin=RegisterWindowMessageW(L"CEC.Workspace.1.TearBegin");
 const UINT tearMove=RegisterWindowMessageW(L"CEC.Workspace.1.TearMove");
 const UINT tearDrop=RegisterWindowMessageW(L"CEC.Workspace.1.TearDrop");
 const UINT tearCancel=RegisterWindowMessageW(L"CEC.Workspace.1.TearCancel");
-constexpr UINT_PTR animate=51,health=52,ownerCheck=53,dialTick=54;
+constexpr UINT_PTR animate=51,health=52,ownerCheck=53,dialTick=54,catalogPoll=55;
 constexpr wchar_t updating[]=L"CEC.Workspace.1.Updating",holding[]=L"CEC.Workspace.1.Holding",
     highlighted[]=L"CEC.Workspace.1.Highlighted",detached[]=L"CEC.Workspace.1.DetachedAbove";
 const UINT reserveSlot=RegisterWindowMessageW(L"CEC.Workspace.1.Reserve");
+const UINT offerClick=RegisterWindowMessageW(L"CEC.Workspace.1.OfferClick");
+const UINT confirmClick=RegisterWindowMessageW(L"CEC.Workspace.1.ConfirmClick");
+constexpr wchar_t offerKey[]=L"CEC.Workspace.1.OfferButton";
+using OfferHandler=void (WINAPI *)(HWND);
 enum UpdateStage:UINT {idle,downloading,staged,verifying,restarting};
 constexpr int handle=1,left=2,top=3,fold=4,settings=5,pop=6,divider=7,entry=100;
 constexpr int railWidth=40,defaultWidth=218,maxWidth=320;
@@ -173,7 +177,11 @@ struct LocalTray {
     virtual void toggle()=0;
     virtual void position()=0;
     virtual void joined()=0;
+    virtual void orderChanged()=0;
+    virtual void requestCatalog()=0;
+    virtual void receiveCatalog()=0;
     virtual bool hasOtherProducts()const=0;
+    virtual LPCWSTR catalogTitle(DWORD id)const=0;
     virtual ~LocalTray()=default;
 };
 struct Dock {
@@ -195,6 +203,47 @@ struct Dock {
     } slot;
     HWND cover=nullptr,resumeOwner=nullptr;
     bool handoff=false;
+    // A button identifies one live offer. Never send updater arguments, a
+    // function pointer, or an install command to another application.
+    struct Offer {
+        HWND window=nullptr;
+        ULONG_PTR key=0;
+        explicit operator bool()const{return window&&key;}
+        bool matches(Offer b)const{return key&&window==b.window&&key==b.key;}
+    };
+    OfferHandler onOffer=nullptr;
+    Offer heldOffer,pendingClick;
+    ULONGLONG clickUntil=0;
+    Offer offerFor(HWND h)const{
+        if(!member(h)||get(h,updating)!=staged||slot.id||handoff)return {};
+        return {h,get(h,offerKey)};
+    }
+    void releaseOffer(Offer held,Offer current){
+        if(!held.matches(current)||!held.matches(offerFor(held.window))||get(root,parked))return;
+        if(!hiddenTest&&GetForegroundWindow()!=root)return;
+        pendingClick=held;clickUntil=GetTickCount64()+1500;
+        if(!PostMessageW(held.window,offerClick,(WPARAM)root,(LPARAM)held.key))pendingClick={};
+    }
+    bool consumeClick(Offer offer){
+        if(!pendingClick.matches(offer))return false;
+        pendingClick={};
+        return GetTickCount64()<=clickUntil&&!get(root,parked)&&offer.matches(offerFor(offer.window));
+    }
+    void receiveClick(HWND sender,ULONG_PTR key){
+        Offer mine{root,key};
+        if(!onOffer||removed||!ready||!member(sender)||!mine.matches(offerFor(root)))return;
+        if(!hiddenTest&&GetForegroundWindow()!=sender)return;
+        // A posted message alone cannot fire a button. The visible dock
+        // must still own an unconsumed release for this exact window/offer.
+        if(sender==root){
+            if(!consumeClick(mine))return;
+        }else{
+            DWORD_PTR ok=0;
+            if(!SendMessageTimeoutW(sender,confirmClick,(WPARAM)root,(LPARAM)key,
+                    SMTO_BLOCK|SMTO_ABORTIFHUNG,200,&ok)||ok!=1)return;
+        }
+        onOffer(root);
+    }
     bool showingSlot()const{return slot.id&&get(root,highlighted)==slot.id;}
     bool placeholder(const Row& r)const{return slot.id&&(!r.root||get(r.root,identity)==slot.id);}
     UINT phase(const Row& r)const{return placeholder(r)?UINT(restarting):UINT(get(r.root,updating));}
@@ -212,6 +261,63 @@ struct Dock {
     bool prepareResume();
     void resumeReady();
     Placement saved{};
+    // Keep personal ordering independent of window lifetimes and the site
+    // catalog. Only stable app IDs participate. Unknown rows keep their slots.
+    vector<DWORD> preferred;
+    void readOrder(){
+        preferred.clear();
+        if(store.empty())return;
+        wchar_t value[2048]{};
+        DWORD length=GetPrivateProfileStringW(L"Navigation",L"AppOrder",L"",value,2048,store.c_str());
+        if(length>=2047)return;
+        vector<DWORD> ids;
+        for(auto p=value;*p;){
+            wchar_t* end=nullptr;
+            if(*p<L'0'||*p>L'9')return;
+            DWORD id=wcstoul(p,&end,10);
+            if(!id||(*end&&*end!=L',')||std::find(ids.begin(),ids.end(),id)!=ids.end())return;
+            ids.push_back(id);
+            p=*end?end+1:end;
+        }
+        preferred.swap(ids);
+    }
+    template<class T,class Id> void arrangeById(vector<T>& list,Id id)const{
+        if(preferred.empty())return;
+        auto rank=[&](const T& item){return std::find(preferred.begin(),preferred.end(),id(item));};
+        vector<T> placed;
+        for(auto& item:list)if(rank(item)!=preferred.end())placed.push_back(item);
+        std::stable_sort(placed.begin(),placed.end(),[&](const T& a,const T& b){return rank(a)<rank(b);});
+        auto it=placed.begin();
+        for(auto& item:list)if(rank(item)!=preferred.end())item=std::move(*it++);
+    }
+    void arrangeRows(){
+        if(preferred.empty()||!shared()||slot.id)return;
+        arrangeById(rows,[](const Row& r){return r.id;});
+        for(size_t i=0;i<rows.size();++i)if(rows[i].root==root)put(root,order,i+1);
+    }
+    void refreshOrder(){
+        readOrder();arrangeRows();
+        if(tray)tray->orderChanged();
+        repaint();
+    }
+    bool moveApp(vector<DWORD> ids,DWORD source,DWORD targetId){
+        if(!source||!targetId||source==targetId||slot.id||handoff||removed||get(root,parked))return false;
+        auto src=std::find(ids.begin(),ids.end(),source),dst=std::find(ids.begin(),ids.end(),targetId);
+        if(src==ids.end()||dst==ids.end())return false;
+        if(src<dst)std::rotate(src,src+1,dst+1);
+        else std::rotate(dst,src,src+1);
+        auto merged=preferred;
+        for(auto id:ids)if(std::find(merged.begin(),merged.end(),id)==merged.end())merged.push_back(id);
+        size_t n=0;
+        for(auto& id:merged)if(std::find(ids.begin(),ids.end(),id)!=ids.end())id=ids[n++];
+        wstring value;
+        for(auto id:merged){if(!value.empty())value+=L',';value+=std::to_wstring(id);}
+        if(store.empty()||value.size()>=2047||
+           !WritePrivateProfileStringW(L"Navigation",L"AppOrder",value.c_str(),store.c_str()))return false;
+        refreshOrder();remember();
+        for(auto h:peers(true))if(h!=root)PostMessageW(h,changed,4,0);
+        return true;
+    }
     bool readPlacement(){
         Placement p{};
         if(store.empty()||!GetPrivateProfileStructW(L"Windows",std::to_wstring(appId).c_str(),&p,sizeof p,store.c_str())
@@ -241,6 +347,8 @@ struct Dock {
             DWORD id=DWORD(get(h,identity));
             if(!id)continue;
             p.slot=DWORD(get(h,order));
+            if(!preferred.empty()&&shared()&&!slot.id)
+                for(size_t i=0;i<rows.size();++i)if(rows[i].root==h)p.slot=DWORD(i+1);
             if(h==root)saved=p;
             WritePrivateProfileStructW(L"Windows",std::to_wstring(id).c_str(),&p,sizeof p,store.c_str());
         }
@@ -311,7 +419,28 @@ struct Dock {
     // Two independent top-level windows overlap during handoff. Keep both
     // on one flat frame policy for the entire group, including parked tabs.
     // Standalone CEC windows use the normal Windows style and transitions.
-    bool groupedFrame=false;
+    bool groupedFrame=false,ownsOutline=false,shaping=false,cornerChanged=false;
+    int cornerPreference=0,outlineWidth=0,outlineHeight=0,outlineDiameter=0;
+    // On Windows 11 an explicitly rounded, borderless HWND can still cast a
+    // shadow with non-client rendering disabled. During a tab switch both
+    // HWNDs are briefly visible. Give them the same explicit silhouette for
+    // the lifetime of the group, including while parked behind the other app.
+    void fitOutline(){
+        if(!ownsOutline||shaping||removed||IsIconic(root))return;
+        RECT r{};if(!GetWindowRect(root,&r))return;
+        int w=r.right-r.left,h=r.bottom-r.top;
+        if(w<1||h<1)return;
+        int d=IsZoomed(root)?0:std::min({w,h,MulDiv(16,GetDpiForWindow(root),96)});
+        if(w==outlineWidth&&h==outlineHeight&&d==outlineDiameter)return;
+        HRGN shape=d?CreateRoundRectRgn(0,0,w+1,h+1,d,d):CreateRectRgn(0,0,w,h);
+        if(!shape)return;
+        // SetWindowRgn synchronously sends window position messages.
+        shaping=true;
+        if(SetWindowRgn(root,shape,IsWindowVisible(root))){
+            outlineWidth=w;outlineHeight=h;outlineDiameter=d;
+        }else DeleteObject(shape);
+        shaping=false;
+    }
     void setGroupedFrame(bool enabled){
         if(enabled==groupedFrame)return;
         groupedFrame=enabled;
@@ -319,6 +448,28 @@ struct Dock {
         DWMNCRENDERINGPOLICY policy=enabled?DWMNCRP_DISABLED:DWMNCRP_USEWINDOWSTYLE;
         if(enabled)DwmSetWindowAttribute(root,DWMWA_TRANSITIONS_FORCEDISABLED,&suppress,sizeof suppress);
         DwmSetWindowAttribute(root,DWMWA_NCRENDERING_POLICY,&policy,sizeof policy);
+        if(enabled){
+            // Never replace a host-owned shape (including older Windows
+            // fallback regions). Remember the host's actual corner setting.
+            HRGN existing=CreateRectRgn(0,0,0,0);
+            ownsOutline=existing&&GetWindowRgn(root,existing)==ERROR;
+            if(existing)DeleteObject(existing);
+            if(ownsOutline){
+                int square=DWMWCP_DONOTROUND;
+                cornerChanged=SUCCEEDED(DwmGetWindowAttribute(root,DWMWA_WINDOW_CORNER_PREFERENCE,
+                                         &cornerPreference,sizeof cornerPreference))&&
+                    SUCCEEDED(DwmSetWindowAttribute(root,DWMWA_WINDOW_CORNER_PREFERENCE,&square,sizeof square));
+                fitOutline();
+            }
+        }else{
+            if(cornerChanged)DwmSetWindowAttribute(root,DWMWA_WINDOW_CORNER_PREFERENCE,
+                                                   &cornerPreference,sizeof cornerPreference);
+            cornerChanged=false;
+            bool clear=ownsOutline&&outlineWidth;
+            ownsOutline=false;
+            outlineWidth=outlineHeight=outlineDiameter=0;
+            if(clear)SetWindowRgn(root,nullptr,IsWindowVisible(root));
+        }
         if(!enabled)DwmSetWindowAttribute(root,DWMWA_TRANSITIONS_FORCEDISABLED,&suppress,sizeof suppress);
     }
     bool marketOpen() const{return tray&&tray->open;}
@@ -354,6 +505,7 @@ struct Dock {
     }
     void size(){
         if(IsIconic(root)||!ready)return;
+        fitOutline();
         RECT r{};GetClientRect(root,&r);
         if(r.right<1||r.bottom<1)return;
         scale=std::max(.5f,std::min({GetDpiForWindow(root)/96.f,r.right/800.f,r.bottom/510.f}));
@@ -440,6 +592,7 @@ struct Dock {
             next.push_back(std::move(row));
         }
         rows.swap(next);
+        arrangeRows();
         if(slot.id){
             if(slot.key!=get(root,group))releaseSlot();
             else if(std::none_of(rows.begin(),rows.end(),[&](const Row& r){return placeholder(r);}))
@@ -459,7 +612,10 @@ struct Dock {
         }
         expanded=savedWidth>railWidth&&savedWidth<=maxWidth?int(savedWidth):defaultWidth;
         if(shared()&&marketOpen())tray->joined();
-        if(shared())SetTimer(bar,health,900,nullptr);
+        if(shared()){
+            if(tray)tray->requestCatalog();
+            SetTimer(bar,health,900,nullptr);
+        }
         else KillTimer(bar,health);
         transition(smooth);refreshDial();
     }
@@ -707,11 +863,34 @@ struct Dock {
     int foldHeight()const{return 36+railGap()*12/10;}
     int rowStep()const{return 44+railGap();}
     int rowCenter(int i)const{return foldHeight()+i*rowStep()+rowStep()/2;}
+    // Negative parts are buttons, never draggable row entries.
+    static int arrowPart(int index){return -1-index;}
+    Offer rowOffer(int part)const{
+        const int i=-1-part;
+        return i>=0&&i<int(rows.size())&&!placeholder(rows[i])&&same(rows[i].root)?
+            offerFor(rows[i].root):Offer{};
+    }
+    POINT arrowCenter(int i)const{
+        const int margin=2+railGap()*7/10,w=inset-2*margin;
+        if(inset>=120)return {inset-margin-18,rowCenter(i)};
+        const int size=std::min(w-8,28);
+        return {margin+(w-size)/2+size-4,rowCenter(i)+size/2-4};
+    }
+    int arrowHit(int x,int y)const{
+        if(x<0||x>=inset||y<foldHeight())return 0;
+        const int i=(y-foldHeight())/rowStep();
+        if(i>=int(rows.size()))return 0;
+        const auto center=arrowCenter(i);
+        const int radius=inset<120?9:15;
+        if(abs(x-center.x)>radius||abs(y-center.y)>radius)return 0;
+        return rowOffer(arrowPart(i))?arrowPart(i):0;
+    }
     int partAt(POINT p)const{
         if(p.x<0||p.y<0)return 0;
-        if(!marketOpen()&&shared()&&!tabs()&&p.x<body.left&&p.x>=body.left-std::max(4,px(inset<60?6:8))&&p.y<body.bottom)return divider;
         int x=int(p.x/handleScale),y=int(p.y/handleScale);
         bool side=shared()&&!tabs()&&y>=header;
+        if(side&&p.x<body.left-px(3))if(int button=arrowHit(x,y-header))return button;
+        if(!marketOpen()&&shared()&&!tabs()&&p.x<body.left&&p.x>=body.left-std::max(4,px(inset<60?6:8))&&p.y<body.bottom)return divider;
         return hit(side,x,side?y-header:y);
     }
     int hit(bool side,int x,int y) const{
@@ -939,6 +1118,33 @@ struct Dock {
             PostMessageW(dragged,tearBegin,(WPARAM)root,packedPoint(p));
         }
     }
+    int dropIndex=-1,dragOffset=0;
+    bool sorting()const{
+        int i=pressed-entry;
+        return moving&&!detach&&!slot.id&&!handoff&&i>=0&&i<int(rows.size())&&rows[i].root==dragged;
+    }
+    void previewOrder(POINT p){
+        if(!sorting())return;
+        int index=pressed-entry,count=int(rows.size());
+        int step=tabs()?tabWidth():rowStep();
+        int delta=int(std::lround((tabs()?p.x-start.x:p.y-start.y)/scale));
+        dragOffset=std::clamp(delta,-index*step,(count-1-index)*step);
+        ScreenToClient(bar,&p);
+        int x=int(p.x/scale),y=int(p.y/scale);
+        int part=hit(!tabs(),x,tabs()?y:y-header);
+        dropIndex=p.x>=0&&p.y>=0&&x<(tabs()?width:inset)&&part>=entry&&part-entry<count?part-entry:-1;
+        repaint();
+    }
+    void commitOrder(HWND source,int index){
+        if(index<0||index>=int(rows.size())||!same(source))return;
+        vector<DWORD> ids;
+        for(const auto& r:rows){
+            if(!same(r.root)||!r.id||get(r.root,identity)!=r.id||
+               std::find(ids.begin(),ids.end(),r.id)!=ids.end())return;
+            ids.push_back(r.id);
+        }
+        moveApp(ids,DWORD(get(source,identity)),rows[index].id);
+    }
     void track(POINT p,HWND under){
         if(pressed==divider){resizeDock(p);return;}
         if(!dragged)return;
@@ -946,7 +1152,8 @@ struct Dock {
         if(!caption&&pressed>=entry){
             moving=true;
             if(!detach){
-                if(shared()&&clearOfStrip(p))startTear(p);
+                if(shared()&&clearOfStrip(p)){dropIndex=-1;dragOffset=0;startTear(p);}
+                else if(shared())previewOrder(p);
             }else if(dragged==root)follow(p);
             else if(member(dragged))PostMessageW(dragged,tearMove,(WPARAM)root,packedPoint(p));
             return;
@@ -970,6 +1177,7 @@ struct Dock {
             return true;
         }
         pressed=id;start=screen;
+        heldOffer=rowOffer(id);
         if(id==divider){
             KillTimer(bar,animate);started=0;
             dragWidth=inset;
@@ -988,9 +1196,13 @@ struct Dock {
     static bool PtInRectSafe(RECT r,POINT p){return PtInRect(&r,p)!=FALSE;}
     void finish(bool cancel,POINT p={},int up=0){
         if(pressed==divider){finishResize(cancel,p);return;}
+        int drop=sorting()?dropIndex:-1;
+        dropIndex=-1;dragOffset=0;
+        if(pressed>=entry&&moving)hot=0;
         HWND app=dragged,dest=candidate;
         bool drag=moving,split=detach;int edge=zone;caption=false;
         auto id=pressed;
+        auto held=heldOffer;heldOffer={};
         pressed=0;dragged=nullptr;moving=detach=false;
         if(split){
             if(app==root)endFloat(cancel);
@@ -1001,7 +1213,9 @@ struct Dock {
         if(!hiddenTest&&GetCapture()==bar)ReleaseCapture();
         repaint();
         if(cancel||split)return;
+        if(id<0){if(id==up&&!drag)releaseOffer(held,rowOffer(up));return;}
         if(!drag){if(id==up)click(id);return;}
+        if(id>=entry){commitOrder(app,drop);return;}
         if(dest&&edge&&member(dest)&&!same(dest)&&!get(dest,parked)){
             configure(edge==top?1:0);
             join(dest);
@@ -1052,9 +1266,16 @@ void Dock::refreshDial(){
     repaint();
 }
 void Dock::updateStage(UINT stage){
-    if(removed||stage>restarting||handoff||get(root,updating)==stage)return;
+    if(removed||stage>restarting||handoff)return;
+    // A completed recheck may replace the version without changing the icon.
+    if(get(root,updating)==stage){
+        if(stage==staged&&onOffer)put(root,offerKey,fresh());
+        return;
+    }
+    put(root,offerKey,stage==staged&&onOffer?fresh():0);
     put(root,updating,stage);
     updateSurface();refreshDial();
+    if(marketOpen())InvalidateRect(tray->panel,nullptr,FALSE);
     if(stage==restarting){
         remember();handoff=true;
         if(!hiddenTest&&cover&&covered())RedrawWindow(cover,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW);
@@ -1301,24 +1522,40 @@ void Dock::showHints(HWND dest,int edge){
         if(dc)DeleteDC(dc);
     }
 }
-// Solid ready state and an indeterminate sweep for work with no byte count.
+// A static download arrow belongs to the title, leaving the app icon clear.
+// On the icon-only rail the smaller disc sits on the lower right corner.
+static void readyArrow(Graphics& g,int x,int y,bool compact=false,bool hover=false,bool down=false){
+    const auto previous=g.Save();
+    g.TranslateTransform(REAL(x),REAL(y));
+    if(compact)g.ScaleTransform(.76f,.76f);
+    if(hover||down){
+        SolidBrush halo(Color(down?105:52,95,246,153));
+        g.FillEllipse(&halo,-13.f,-13.f,26.f,26.f);
+    }
+    const Color mint=down?Color(9,38,34):hover?Color(148,255,193):Color(95,246,153);
+    SolidBrush backing(down?Color(95,246,153):Color(9,38,34));
+    g.FillEllipse(&backing,-9.f,-9.f,18.f,18.f);
+    Pen stroke(mint,compact?2.15f:1.8f);
+    stroke.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
+    stroke.SetLineJoin(LineJoinRound);
+    g.DrawEllipse(&stroke,-8.4f,-8.4f,16.8f,16.8f);
+    g.DrawLine(&stroke,0.f,-4.f,0.f,3.6f);
+    PointF head[]={{-3.5f,.6f},{0.f,4.1f},{3.5f,.6f}};
+    g.DrawLines(&stroke,head,3);
+    g.Restore(previous);
+}
 // Never present elapsed time as a percentage of an MSI transaction.
 static void drawDial(Graphics& g,int x,int y,int size,UINT state){
     using namespace style;
-    float d=float(size),cx=x+d/2,cy=y+d/2;
+    float d=float(size);
     SolidBrush shade(Color(188,10,11,27));
     g.FillEllipse(&shade,float(x),float(y),d,d);
-    Pen track(Color(200,84,92,123),2.f);
+    Pen track(Color(215,37,85,69),2.f);
     g.DrawEllipse(&track,x+1.5f,y+1.5f,d-3,d-3);
-    LinearGradientBrush color(Point(x,y),Point(x+size,y+size),ice,pink);
+    LinearGradientBrush color(Point(x,y),Point(x+size,y+size),Color(148,255,193),Color(55,206,148));
     Pen rim(&color,2.6f);rim.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
-    if(state==staged){
-        g.DrawEllipse(&rim,x+1.5f,y+1.5f,d-3,d-3);
-        line(g,white,cx-5,cy,cx-1,cy+4,2.3f);line(g,white,cx-1,cy+4,cx+6,cy-4,2.3f);
-    }else{
-        float angle=float(GetTickCount64()%1400)*360/1400-90;
-        g.DrawArc(&rim,x+1.5f,y+1.5f,d-3,d-3,angle,state==downloading?138.f:272.f);
-    }
+    float angle=float(GetTickCount64()%1400)*360/1400-90;
+    g.DrawArc(&rim,x+1.5f,y+1.5f,d-3,d-3,angle,state==downloading?138.f:272.f);
 }
 void Dock::paintCover(HDC dc){
     using namespace style;
@@ -1331,8 +1568,8 @@ void Dock::paintCover(HDC dc){
     wstring name=slot.label;
     HICON markIcon=slot.icon.get();
     if(!slot.id)for(auto& item:rows)if(item.root==root){name=item.label;markIcon=item.icon.get();}
-    glow(g,x-34,y-48,218,162,Color(30,153,81,210));
-    glow(g,x+30,y-40,142,128,Color(22,53,188,245));
+    glow(g,x-34,y-48,218,162,Color(29,20,121,85));
+    glow(g,x+30,y-40,142,128,Color(19,95,246,153));
     if(markIcon){
         HDC dest=g.GetHDC();
         DrawIconEx(dest,px(x-23),px(y-66),markIcon,px(46),px(46),0,nullptr,DI_NORMAL);
@@ -1343,10 +1580,10 @@ void Dock::paintCover(HDC dc){
               UnitPixel,branded?&faces->collection:nullptr);
     Font detailFont(L"Segoe UI",14.f,FontStyleRegular,UnitPixel);
     StringFormat fmt;fmt.SetAlignment(StringAlignmentCenter);
-    SolidBrush title(Color(233,234,244)),detailInk(Color(176,182,201));
+    SolidBrush title(Color(233,234,244)),detailInk(Color(95,246,153));
     g.DrawString(name.c_str(),-1,&font,PointF(REAL(x),REAL(y-7)),&fmt,&title);
     g.DrawString(L"Updating\x2026",-1,&detailFont,PointF(REAL(x),REAL(y+27)),&fmt,&detailInk);
-    spectrum(g,x-38,y+61,76,2,190);
+    line(g,Color(190,95,246,153),float(x-38),float(y+62),float(x+38),float(y+62),2.f);
 }
 LRESULT CALLBACK Dock::coverProc(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data){
     auto& a=*(Dock*)data;
@@ -1456,13 +1693,31 @@ void Dock::paint(HWND h,HDC dc){
         if(w>=120)text(w>=193?L"Open in own window":L"Undock",51,y,w-62,white,13);
     }
     if(shared()){
-        for(int i=0;i<int(rows.size());++i){
-            auto& row=rows[i];bool selected=showingSlot()?placeholder(row):row.root==root,over=hot==entry+i;
-            int x=side?2+railGap()*7/10:66+i*tabWidth();
+        // Paint the moving item last. Neighbours slide into its old space
+        // without changing live row identity until the pointer is released.
+        const int picked=sorting()?pressed-entry:-1;
+        const int count=int(rows.size()),step=side?rowStep():tabWidth();
+        for(int pass=0;pass<count;++pass){
+            int i=picked<0||pass<picked?pass:pass==count-1?picked:pass+1;
+            bool lifted=i==picked;
+            int shift=lifted?dragOffset:0;
+            if(picked>=0&&!lifted){
+                int distance=(abs(i-picked)-1)*step;
+                if(i>picked)shift=-std::clamp(dragOffset-distance,0,step);
+                else shift=std::clamp(-dragOffset-distance,0,step);
+            }
+            auto& row=rows[i];bool selected=showingSlot()?placeholder(row):row.root==root,over=picked<0&&hot==entry+i;
+            int x=side?2+railGap()*7/10:66+i*tabWidth()+shift;
             int w=side?inset-2*x:tabWidth()-2,z=side?38+railGap()*8/10:41;
-            int y=(side?rowCenter(i)-z/2:7)+down(entry+i);
+            int y=(side?rowCenter(i)-z/2+shift:7)+down(entry+i);
             if(w<23)continue;
-            if(side){
+            if(lifted){
+                int cardHeight=side?z:37;
+                glow(g,x+w/2,y+cardHeight/2,w/2+6,cardHeight/2+5,Color(90,40,208,255));
+                fill(g,x,y,w,cardHeight,9,Color(39,67,96),Color(17,29,52),ice);
+                spectrum(g,x+6,y+cardHeight-3,w-12,2,230);
+                if(selected)fill(g,x,y+9,3,cardHeight-18,1,pink,pink);
+            }else if(side){
                 if(selected){
                     fill(g,x,y,w,z,10,Color(26,53,77),Color(15,34,54),Color(41,93,122));
                     glow(g,x+6,y+z/2,42,23,Color(65,99,75,191));
@@ -1487,15 +1742,36 @@ void Dock::paint(HWND h,HDC dc){
                 DrawIconEx(dest,px(ix),px(mid-sz/2+(side?header:0)),row.icon.get(),px(sz),px(sz),0,nullptr,DI_NORMAL);
                 g.ReleaseHDC(dest);
             }
-            if(UINT stage=phase(row))drawDial(g,ix,mid-sz/2,sz,stage);
+            const UINT stage=phase(row);
+            const int arrowX=x+w-18;
+            if(stage==staged){
+                if(side){
+                    auto at=arrowCenter(i);
+                    readyArrow(g,at.x,at.y+shift+down(entry+i),iconOnly,picked<0&&hot==arrowPart(i),down(arrowPart(i)));
+                }else if(iconOnly)readyArrow(g,ix+sz-4,mid+sz/2-4,true);
+                else readyArrow(g,arrowX,mid);
+            }else if(stage)drawDial(g,ix,mid-sz/2,sz,stage);
             if(!iconOnly){
                 int tx=ix+sz+10;
-                int span=x+w-tx-8;
-                if(over&&span>149){grip(g,x+w-18,mid,faint);span-=19;}
+                const int fullSpan=x+w-tx-8;
+                int span=fullSpan;
+                if(stage==staged)span=side?arrowX-16-tx:fullSpan-23;
+                else if(over&&span>149){grip(g,x+w-18,mid,faint);span-=19;}
+                // A left-row status changes only the ellipsis point, never the name or font.
+                const int titleWidth=side?fullSpan:span;
                 auto label=row.label;
-                if(span<137&&label==L"Critical Backgrounds")label=span>=86?L"Backgrounds":L"CB";
-                if(span<82&&label==L"CriticalRGB")label=L"RGB";
-                text(label,tx,mid,span,selected?(side?ice:white):over||side?white:soft,span>=144?14:13);
+                if(tray)if(auto title=tray->catalogTitle(row.id))label=title;
+                if(titleWidth<137&&label==L"Critical Backgrounds")label=titleWidth>=86?L"Backgrounds":L"CB";
+                if(titleWidth<82&&label==L"CriticalRGB")label=L"RGB";
+                text(label,tx,mid,span,selected?(side?ice:white):over||side?white:soft,titleWidth>=144?14:13);
+            }
+        }
+        if(picked>=0&&dropIndex>=0&&dropIndex<count&&dropIndex!=picked){
+            int edgeIndex=dropIndex+(dropIndex>picked);
+            if(side)spectrum(g,5,foldHeight()+edgeIndex*step-1,inset-10,2,255);
+            else{
+                float at=float(66+edgeIndex*step);
+                line(g,ice,at,9,at,43,2);
             }
         }
     }
@@ -1519,12 +1795,13 @@ LRESULT CALLBACK Dock::child(HWND h,UINT m,WPARAM w,LPARAM l){
     auto id=[&]{return a.partAt(p);};
     switch(m){
     case WM_TIMER:
+        if(w==catalogPoll&&a.tray)a.tray->receiveCatalog();
         if(w==animate)a.advance();
         if(w==ownerCheck&&a.floating.source&&!a.member(a.floating.source)){
             a.target(nullptr);a.endFloat(false);
         }
         if(w==dialTick&&!get(a.root,parked)&&!IsIconic(a.root)){
-            // Restrict visible damage to the icon boxes. Stationary checks
+            // Restrict visible damage to the icon boxes. Stationary arrows
             // do not drive a timer or invalidate the host's content.
             for(int i=0;i<int(a.rows.size());++i){
                 UINT stage=a.phase(a.rows[i]);
@@ -1537,6 +1814,7 @@ LRESULT CALLBACK Dock::child(HWND h,UINT m,WPARAM w,LPARAM l){
             }
         }
         if(w==health){
+            if(a.tray)a.tray->requestCatalog();
             if(a.slot.id&&GetTickCount64()>=a.slot.until){a.releaseSlot();a.reconcile();return 0;}
             if(a.shared()&&!get(a.root,parked)&&!a.hasNavigation(a.root))a.transition(false);
             bool lost=a.pendingOwner!=nullptr;
@@ -1595,7 +1873,7 @@ LRESULT CALLBACK Dock::child(HWND h,UINT m,WPARAM w,LPARAM l){
     case WM_MOUSELEAVE:a.hot=0;a.repaint();return 0;
     case WM_LBUTTONUP:{
         auto up=id();ClientToScreen(h,&p);
-        if(a.moving)a.track(p,nullptr);
+        if(a.moving||a.pressed>=entry)a.track(p,nullptr);
         a.finish(false,p,up);return 0;}
     case WM_KEYDOWN:if(w!=VK_ESCAPE)break;
         if(a.tray&&a.tray->open&&!a.pressed)a.tray->toggle();
@@ -1627,6 +1905,8 @@ LRESULT CALLBACK Dock::parent(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         }
         return 0;
     }
+    if(m==offerClick){a.receiveClick((HWND)w,ULONG_PTR(l));return 0;}
+    if(m==confirmClick)return a.consumeClick({(HWND)w,ULONG_PTR(l)})?1:0;
     if(m==reserveSlot){
         auto sender=(HWND)w;
         if(!a.removed&&!a.restoring&&sender!=h&&a.same(sender)&&get(sender,updating)==restarting)
@@ -1634,7 +1914,15 @@ LRESULT CALLBACK Dock::parent(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         return 0;
     }
     if(m==changed){
-        if(w==3){a.refreshDial();return 0;}
+        if(w==4){
+            if(a.pressed>=entry&&!a.detach)a.finish(true);
+            a.refreshOrder();return 0;
+        }
+        if(w==3){
+            a.refreshDial();
+            if(a.marketOpen())InvalidateRect(a.tray->panel,nullptr,FALSE);
+            return 0;
+        }
         if(w==2){a.restore();return 0;}
         if(w==1){a.frontHandle();if(a.covered())a.updateSurface();}
         else a.reconcile();
@@ -1692,7 +1980,7 @@ LRESULT CALLBACK Dock::parent(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
 }
 bool Dock::attach(HWND win,DWORD id,UINT_PTR test){
     root=win;hiddenTest=test!=0;domain=test?test:1;
-    appId=id;store=layoutPath(hiddenTest,domain);
+    appId=id;store=layoutPath(hiddenTest,domain);readOrder();
     GdiplusStartupInput input;
     if(GdiplusStartup(&token,&input,nullptr)!=Ok)return false;
     WNDCLASSW c{};c.lpfnWndProc=child;c.hInstance=GetModuleHandleW(nullptr);
@@ -1722,6 +2010,7 @@ void Dock::remove(){
     if(floating.source)endFloat(true);
     restoreOpacity();
     put(root,tearing,0);
+    put(root,offerKey,0);
     clearGroup();put(root,mark,0);put(root,identity,0);put(root,brand,0);
     for(HWND h:old)if(h!=root&&member(h))PostMessageW(h,changed,0,0);
     if(IsWindow(cover))DestroyWindow(cover);
@@ -1747,13 +2036,19 @@ extern "C" __declspec(dllexport) BOOL WINAPI CecDockArea(HWND root,RECT* out){
 }
 
 
-// Local calls only. Nothing in the dock can start an update or another app.
+// Only the owning app can bind its existing update action.
 static cec::Dock* attachedDock(HWND root){
     DWORD_PTR value=0;
     return GetWindowSubclass(root,cec::Dock::parent,1,&value)?(cec::Dock*)value:nullptr;
 }
 extern "C" __declspec(dllexport) void WINAPI CecDockUpdate(HWND root,UINT stage){
     if(auto d=attachedDock(root))d->updateStage(stage);
+}
+extern "C" __declspec(dllexport) void WINAPI CecDockBindOffer(HWND root,cec::OfferHandler handler){
+    if(auto d=attachedDock(root)){
+        d->onOffer=handler;
+        cec::put(root,cec::offerKey,handler&&cec::get(root,cec::updating)==cec::staged?cec::fresh():0);
+    }
 }
 extern "C" __declspec(dllexport) BOOL WINAPI CecDockResuming(HWND root){
     auto d=attachedDock(root);return d&&d->resumeOwner;
