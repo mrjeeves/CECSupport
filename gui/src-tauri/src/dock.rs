@@ -1,0 +1,196 @@
+//! Local Windows main-window adapter. No support, chat or device data crosses
+//! this boundary. Geometry and update indicators are owned by the UI thread.
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use tauri::{Emitter, Manager};
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
+use windows::Win32::Foundation::{HWND, RECT};
+use windows_sys::Win32::{
+    Foundation::HWND as RawWindow,
+    UI::{
+        Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
+        WindowsAndMessaging::{
+            GetParent, RegisterWindowMessageW, SetWindowPos, SIZE_MINIMIZED, SWP_NOACTIVATE,
+            SWP_NOZORDER, WM_NCDESTROY, WM_SIZE,
+        },
+    },
+};
+
+const SUPPORT: u32 = 4;
+static MODE: AtomicU8 = AtomicU8::new(0);
+thread_local! {
+    static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
+}
+
+extern "system" {
+    fn CecDockAttach(root: RawWindow, id: u32) -> i32;
+    fn CecMarketplaceAttach(root: RawWindow) -> i32;
+    fn CecDockArea(root: RawWindow, rect: *mut RECT) -> i32;
+    fn CecDockUpdate(root: RawWindow, stage: u32);
+    fn CecDockResuming(root: RawWindow) -> i32;
+    fn CecDockReady(root: RawWindow);
+}
+
+#[derive(Clone)]
+struct Host {
+    root: RawWindow,
+    view: ICoreWebView2Controller,
+    main: tauri::WebviewWindow,
+}
+
+pub fn mode() -> &'static str {
+    match MODE.load(Ordering::Relaxed) {
+        1 => "standalone",
+        2 => "grouped",
+        _ => "none",
+    }
+}
+
+impl Host {
+    // Wry resizes its container to the whole client on WM_SIZE. Apply the
+    // SDK rectangle afterwards, in physical pixels, including on a tab swap.
+    unsafe fn fit(&self) {
+        let mut r = RECT::default();
+        if CecDockArea(self.root, &mut r) == 0 || r.right <= r.left || r.bottom <= r.top {
+            return;
+        }
+        let mut container = HWND::default();
+        if self.view.ParentWindow(&mut container).is_err() {
+            return;
+        }
+        let bounds = if container.0 == self.root {
+            r
+        } else {
+            if GetParent(container.0) != self.root {
+                return;
+            }
+            let width = r.right - r.left;
+            let height = r.bottom - r.top;
+            SetWindowPos(
+                container.0,
+                std::ptr::null_mut(),
+                r.left,
+                r.top,
+                width,
+                height,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+            RECT {
+                left: 0,
+                top: 0,
+                right: width,
+                bottom: height,
+            }
+        };
+        if self.view.SetBounds(bounds).is_err() {
+            return;
+        }
+        let next = if r.left == 0 && r.top == 0 { 1 } else { 2 };
+        if MODE.swap(next, Ordering::Relaxed) != next {
+            let _ = self.main.emit_to("main", "cec-layout", mode());
+        }
+    }
+}
+
+unsafe extern "system" fn subclass(
+    hwnd: RawWindow,
+    msg: u32,
+    wp: usize,
+    lp: isize,
+    id: usize,
+    layout: usize,
+) -> isize {
+    if msg == WM_NCDESTROY {
+        RemoveWindowSubclass(hwnd, Some(subclass), id);
+        HOST.with(|slot| slot.take());
+        MODE.store(0, Ordering::Relaxed);
+    }
+    let result = DefSubclassProc(hwnd, msg, wp, lp);
+    if msg as usize == layout || (msg == WM_SIZE && wp != SIZE_MINIMIZED as usize) {
+        // Do not hold a borrow across Windows/COM calls, which may reenter.
+        if let Some(host) = HOST.with(|slot| slot.borrow().clone()) {
+            if host.root == hwnd {
+                host.fit();
+            }
+        }
+    }
+    result
+}
+
+pub fn attach(app: &tauri::AppHandle) {
+    let Some(main) = app.get_webview_window("main") else {
+        return;
+    };
+    let window = main.clone();
+    // SAFETY: Tauri dispatches with_webview on the window's owning UI thread.
+    // Keep the controller on that same thread until the host is destroyed.
+    if let Err(error) = window.with_webview(move |webview| unsafe {
+        let Ok(root) = main.hwnd() else { return };
+        let layout = RegisterWindowMessageW(windows_sys::w!("CEC.Workspace.1.Layout"));
+        if layout == 0 || CecDockAttach(root.0, SUPPORT) == 0 {
+            tracing::warn!("Critical Support docking unavailable");
+            return;
+        }
+        if SetWindowSubclass(root.0, Some(subclass), SUPPORT as usize, layout as usize) == 0 {
+            tracing::warn!("Could not attach Critical Support layout");
+            return;
+        }
+        let host = Host {
+            root: root.0,
+            view: webview.controller(),
+            main,
+        };
+        HOST.with(|slot| slot.replace(Some(host.clone())));
+        if CecMarketplaceAttach(root.0) == 0 {
+            tracing::warn!("Applications drawer unavailable");
+        }
+        host.fit();
+    }) {
+        tracing::warn!("Critical Support window unavailable: {error}");
+    }
+}
+
+pub fn ready(app: &tauri::AppHandle) {
+    let _ = app.run_on_main_thread(|| {
+        if let Some(host) = HOST.with(|slot| slot.borrow().clone()) {
+            // SAFETY: only the local main window can have a reserved slot.
+            unsafe {
+                if CecDockResuming(host.root) != 0 {
+                    host.fit();
+                    CecDockReady(host.root);
+                }
+            }
+        }
+    });
+}
+
+// Applying without relaunch removes the staged marker. Keep the indicator
+// until this process restarts, including after a later status refresh.
+static APPLIED: AtomicBool = AtomicBool::new(false);
+pub fn applied(app: &tauri::AppHandle) {
+    APPLIED.store(true, Ordering::Relaxed);
+    update_status(app, true);
+}
+pub fn update_status(app: &tauri::AppHandle, staged: bool) {
+    stage(
+        app,
+        if staged || APPLIED.load(Ordering::Relaxed) {
+            2
+        } else {
+            0
+        },
+    );
+}
+pub fn restarting(app: &tauri::AppHandle, swapped: bool) {
+    if swapped || APPLIED.load(Ordering::Relaxed) {
+        stage(app, 4);
+    }
+}
+fn stage(app: &tauri::AppHandle, value: u32) {
+    let _ = app.run_on_main_thread(move || {
+        if let Some(host) = HOST.with(|slot| slot.borrow().clone()) {
+            // SAFETY: a display state only, never an install request.
+            unsafe { CecDockUpdate(host.root, value) };
+        }
+    });
+}

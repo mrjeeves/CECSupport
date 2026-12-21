@@ -2311,7 +2311,7 @@ class CecStore {
    *  recovered is not touched again. `forceComponent` is the Updates-tab
    *  Repair button's first pass. */
   async repairInstalledComponents(
-    title = "Finishing the CEC Support update",
+    title = "Finishing the Critical Support update",
     forceComponent: string | null = null,
   ): Promise<boolean> {
     if (this.demo) return true;
@@ -2345,7 +2345,7 @@ class CecStore {
               progress: Math.round((index / total) * 100),
               phase: "checking",
               title,
-              note: "Checking CEC Support, AllMyStuff, the mesh service, and bundled tools…",
+              note: "Checking Critical Support, AllMyStuff, the mesh service, and bundled tools…",
             }
           : null;
 
@@ -2448,21 +2448,21 @@ class CecStore {
     void this.loadUpdateStatus();
     if (o.outcome === "staged") {
       this.updateNotice = {
-        message: `CEC Support ${o.version} is downloaded and ready.`,
+        message: `Critical Support ${o.version} is downloaded and ready.`,
         actions: ["apply", "restart"],
       };
       return;
     }
     if (o.outcome === "manual_update_available") {
       this.updateNotice = {
-        message: `CEC Support ${o.latest} is available. Reinstall it the way this copy was installed.`,
+        message: `Critical Support ${o.latest} is available. Reinstall it the way this copy was installed.`,
         actions: ["settings"],
       };
       return;
     }
     if (o.outcome === "policy_blocked") {
       this.updateNotice = {
-        message: `CEC Support ${o.latest} is available and waiting for approval.`,
+        message: `Critical Support ${o.latest} is available and waiting for approval.`,
         actions: ["settings"],
       };
       return;
@@ -2512,7 +2512,7 @@ class CecStore {
       this.updateInfo = (await updateStatus()) ?? this.updateInfo;
       if (applied) {
         this.updateNotice = {
-          message: `CEC Support ${applied} is applied and ready to restart.`,
+          message: `Critical Support ${applied} is applied and ready to restart.`,
           actions: ["restart"],
         };
       }
@@ -2545,7 +2545,7 @@ class CecStore {
     if (!o) return null;
     switch (o.outcome) {
       case "staged":
-        return `Version ${o.version} is ready — restart CEC Support to use it`;
+        return `Version ${o.version} is ready — restart Critical Support to use it`;
       case "manual_update_available":
         return `Version ${o.latest} is available, but this copy can't update itself — reinstall to update`;
       case "up_to_date":

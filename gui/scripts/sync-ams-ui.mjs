@@ -14,8 +14,8 @@ const stamp = join(output, ".revision");
 const sourceStamp = `${revision}:${createHash("sha256").update(readFileSync(new URL(import.meta.url))).digest("hex")}`;
 const cecPopoutOpacity = 100;
 const hostOverrides = {
-  "window-frame.svelte.ts": [['title = $state("AllMyStuff")', 'title = $state("CEC Support")']],
-  "performance.ts": [["opacity: 70,", `opacity: ${cecPopoutOpacity},`]],
+  "window-frame.svelte.ts": [['title = $state("AllMyStuff")', 'title = $state("Critical Support")']],
+  "performance.ts": [["CEC Support and webview", "Critical Support and webview"], ["opacity: 70,", `opacity: ${cecPopoutOpacity},`]],
   "native/performance_settings.rs": [
     ["opacity: 70,", `opacity: ${cecPopoutOpacity},`],
     ["assert_eq!(store.get().opacity, 70);", `assert_eq!(store.get().opacity, ${cecPopoutOpacity});`],
@@ -75,6 +75,7 @@ const hostOverrides = {
     [/  dialog \{ width:[\s\S]*?(?=  \.toolbox \{)/, ""],
   ],
   "ui/settings/PerformanceSection.svelte": [
+    ["AllMyStuff and CEC Support", "AllMyStuff and Critical Support"],
     ["Main Performance view uses the Tasks font size.", "Main Performance view font size"],
   ],
 };

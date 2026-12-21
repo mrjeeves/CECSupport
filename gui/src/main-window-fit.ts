@@ -32,6 +32,7 @@ export function fitMainWindow(viewport: HTMLElement, flow: HTMLElement) {
       win.isMaximized(), win.isMinimized(), win.isFullscreen(), currentMonitor(),
       win.outerPosition().catch(() => undefined), win.innerSize(), win.outerSize(),
     ]);
+    if (document.documentElement.dataset.workspace === "grouped") return;
     if (disposed || revision !== expected || !monitor || maximized || minimized || fullscreen ||
         document.fullscreenElement || !inner.width || !inner.height) return;
 

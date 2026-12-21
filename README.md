@@ -1,4 +1,6 @@
-# CEC Support
+# Critical Support
+
+[Windows app drawer, tabs and local build checks](docs/CEC-WORKSPACE.md)
 
 **Remote help by support number from Critical Error Computing** — a tiny, calm app a
 customer runs so a CEC technician can view and control their screen to fix
@@ -8,7 +10,7 @@ grants and can revoke at any time.
 
 This repo is the **customer-facing client** for Windows and Linux. Get the
 desktop installers and Linux terminal commands on the
-[CEC Support download page](https://support.cec.direct/#download). The remote-control
+[Critical Support download page](https://support.cec.direct/#download). The remote-control
 engine, the technician's app, and the shared CEC crates live in
 [AllMyStuff](https://github.com/mrjeeves/AllMyStuff); the peer-to-peer substrate
 is [MyOwnMesh](https://github.com/mrjeeves/MyOwnMesh). See
@@ -42,12 +44,12 @@ Linux build targets, release order, and desktop runtime checks are in
    countdown. Each row has one kill-switch — **Forget** — which disconnects any
    live session *and* revokes standing access in the same tap, immediately.
 6. **Tabbed Settings.** General holds the friendly computer name and the
-   **Use system title bars** option. CEC Support, Toolbox and Performance put
+   **Use system title bars** option. Critical Support, Toolbox and Performance put
    window controls in their headers by default. To restore separate title bars,
-   select that option, then quit and reopen CEC Support. Startup controls
+   select that option, then quit and reopen Critical Support. Startup controls
    the grant-scoped autostart policy (`while_granted`, `always`, or `off`) and
    background-window behavior. Updates shows the running and pinned versions
-   of CEC Support, AllMyStuff Serve, MyOwnMesh Serve, AMSTerm, Crucible, and any
+   of Critical Support, AllMyStuff Serve, MyOwnMesh Serve, AMSTerm, Crucible, and any
    installed service payload. Every row has its own Update or Repair action, so
    an older shared backend cannot hide behind a current GUI version.
 7. **Toolbox.** Run local checks and repairs, open desktop diagnostics, and
@@ -62,7 +64,7 @@ connected, revoke, maintenance tools, updates, and autostart.
 
 ## Hybrid post-quantum key exchange
 
-CEC Support 0.3.9 uses [AllMyStuff v0.5.17](https://github.com/mrjeeves/AllMyStuff/tree/v0.5.17)
+Critical Support 0.3.9 uses [AllMyStuff v0.5.17](https://github.com/mrjeeves/AllMyStuff/tree/v0.5.17)
 and [MyOwnMesh v0.4.10](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.10).
 On compatible desktop connections, MyOwnMesh combines X25519 and ML-KEM-768
 in a TLS 1.3 handshake on the ordered WebRTC data channel. This helps protect
@@ -104,7 +106,7 @@ not from siloing the apps.
 Native drive mapping follows that same split. The technician starts it from
 the remote-control console in AllMyStuff; the authorized customer node supplies
 or receives the selected folder through the shared node engine, and Windows
-mounts it as a real drive letter. CEC Support deliberately has no second drive
+mounts it as a real drive letter. Critical Support deliberately has no second drive
 browser or fake in-app mount surface: consent and connection state stay in this
 customer UI, while the actual mapping lives in the node and the technician's
 active console.
@@ -120,14 +122,14 @@ that prerequisite visible and can request the pinned node update in place.
 
 Open Toolbox normally. If a Windows scan or repair needs additional access,
 choose **Request administrator access** and approve the Windows prompt.
-This installs or repairs the CEC Support background service, which starts
+This installs or repairs the Critical Support background service, which starts
 with Windows. Toolbox checks the connection and continues the selected
 action. Cancelling leaves it unstarted. When **Fix All** has checks it can
 run without administrator access, you can choose **Run available checks only**.
 
 If AllMyStuff is already providing the connection without administrator
 access, quit AllMyStuff on that PC and choose **Try again** in Toolbox.
-CEC Support leaves the other app's connection under its control.
+Critical Support leaves the other app's connection under its control.
 
 The local AMS node selects commands from a fixed list and enforces access
 for each action. Linux checks run as the signed-in user.
@@ -155,7 +157,7 @@ See [Linux requirements and runtime checks](docs/LINUX-SUPPORT.md).
 
 ### Windows
 
-CEC Support installs like any other app: the customer downloads the **installer
+Critical Support installs like any other app: the customer downloads the **installer
 (`setup.exe`)** from [support.cec.direct](https://support.cec.direct) and
 double-clicks it. **No terminal, no separate downloads, nothing to piece
 together.** The supported Windows installer is the Tauri NSIS `setup.exe`,
@@ -199,8 +201,8 @@ node), via the `service_*` Tauri commands.
 
 Component reconciliation also uses the shared node contract: `node_version`
 and `mesh_status` report what is actually running, while `request_update`
-asks the existing AllMyStuff node to reach at least CEC Support's pin. That is
-deliberately a request to the owning process rather than CEC Support silently
+asks the existing AllMyStuff node to reach at least Critical Support's pin. That is
+deliberately a request to the owning process rather than Critical Support silently
 replacing another app's live backend.
 
 ## Repository layout

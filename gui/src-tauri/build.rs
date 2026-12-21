@@ -119,6 +119,25 @@ const SIDECARS: &[Sidecar] = &[
 ];
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(cec_desktop_dock)");
+    if target_triple() == "x86_64-pc-windows-msvc" {
+        println!("cargo:rerun-if-changed=dock");
+        println!("cargo:rerun-if-changed=../scripts/stage-drawer.mjs");
+        println!("cargo:rustc-cfg=cec_desktop_dock");
+        cc::Build::new()
+            .cpp(true)
+            .file("dock/Support.cpp")
+            .define("UNICODE", None)
+            .define("_UNICODE", None)
+            .define("_WIN32_WINNT", "0x0A00")
+            .flags(["/std:c++17", "/EHsc", "/utf-8", "/permissive-"])
+            .compile("cec_dock");
+        let status = Command::new("node")
+            .arg("../scripts/stage-drawer.mjs")
+            .status()
+            .expect("Node is required to stage the Windows drawer");
+        assert!(status.success(), "Windows drawer staging failed");
+    }
     // The runtime uses the target triple to find a dev-staged sidecar name.
     println!("cargo:rustc-env=DAEMON_SIDECAR_TRIPLE={}", target_triple());
     println!("cargo:rerun-if-env-changed=CEC_SKIP_SIDECAR");
@@ -228,6 +247,16 @@ fn bundle_vc_redist(require: bool) {
         return;
     }
     if env::var_os("CEC_SKIP_VC_REDIST").is_some() || env::var_os("CEC_SKIP_SIDECAR").is_some() {
+        assert!(
+            !require,
+            "Release builds require the Visual C++ redistributable"
+        );
+        // Tauri checks every configured resource even on a compile-only pass.
+        let dest = vc_redist_path();
+        if !dest.exists() {
+            fs::create_dir_all(dest.parent().unwrap()).expect("create resources");
+            fs::write(dest, []).expect("create development placeholder");
+        }
         return;
     }
     let dest = vc_redist_path();

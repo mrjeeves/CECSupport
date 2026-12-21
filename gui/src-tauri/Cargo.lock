@@ -942,6 +942,7 @@ dependencies = [
  "allmystuff-node",
  "allmystuff-protocol",
  "anyhow",
+ "cc",
  "cec-support-service",
  "cec-support-updater",
  "cec-support-wifi",

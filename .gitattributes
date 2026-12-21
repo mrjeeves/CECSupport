@@ -1,2 +1,4 @@
 # Bash helpers must also run from Windows checkouts mounted into Linux/WSL.
 *.sh text eol=lf
+# Preserve the pinned Node distribution license byte for byte, including its indentation.
+gui/src-tauri/dock/node-v24.18.0-LICENSE.txt -text whitespace=-space-before-tab

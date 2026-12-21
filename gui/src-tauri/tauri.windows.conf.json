@@ -1,6 +1,8 @@
 {
   "bundle": {
     "resources": {
+      "resources/runtime/": "runtime/",
+      "dock/marketplace/": "marketplace/",
       "resources/vc_redist.x64.exe": "resources/vc_redist.x64.exe",
       "resources/cec-crucible-portable.zip": "cec-crucible-portable.zip"
     },

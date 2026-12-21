@@ -68,7 +68,7 @@
       {#if store.grouped}
         <p>Read this number to your CEC technician. Only approve a request if you recognize their name.</p>
       {:else}
-        <p>Keep this window open while CEC Support connects.</p>
+        <p>Keep this window open while Critical Support connects.</p>
       {/if}
     </div>
   {/if}

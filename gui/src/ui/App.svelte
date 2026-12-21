@@ -2,6 +2,7 @@
   import { onMount, onDestroy, untrack } from "svelte";
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
+  import { connectWorkspace } from "../workspace";
   import { fitMainWindow } from "../main-window-fit";
   import Overview from "./Overview.svelte";
   import ApproveModal from "./ApproveModal.svelte";
@@ -74,10 +75,12 @@
         else stop();
       }).catch((error) => console.warn("Performance navigation:", error));
     }
+    const stopWorkspace = isTauri() ? connectWorkspace() : undefined;
     const stopFit = isTauri() && contentEl && flowEl ? fitMainWindow(contentEl, flowEl) : undefined;
     return () => {
       active = false;
       stopFit?.();
+      stopWorkspace?.();
       stopDestination?.();
       stopSettings();
     };
@@ -93,7 +96,7 @@
   <header class="topbar" class:framed={frame.visible} data-tauri-drag-region={frame.drag}>
     <div class="brand" data-tauri-drag-region={frame.deepDrag}>
       <img class="mark" src={cecLogo} alt="" aria-hidden="true" draggable="false" />
-      <h1 class="name">CEC <span class="name-dim">Support</span></h1>
+      <h1 class="name">Critical <span class="name-dim">Support</span></h1>
       {#if store.view === "start" && !store.activeChatPeer}
         <span class="status" class:online={!store.demo && store.online} role="status">{supportStatus}</span>
       {/if}
@@ -494,6 +497,23 @@
     .framed .status { margin: 0; padding: 0; border: 0; }
     .framed .tools, .framed .header-actions { gap: 0.1rem; }
     .framed .support-num { font-size: 0.8rem; }
+  }
+  /* The native handle occupies the first 66 logical pixels only when solo. */
+  :global(html[data-workspace="standalone"]) .topbar { padding-left: 80px; }
+  @media (max-width: 62rem) {
+    :global(html[data-workspace="standalone"]) .topbar { grid-template-columns: minmax(0, 1fr) auto auto; }
+    :global(html[data-workspace="standalone"]) .header-action > span { display: none; }
+  }
+  @media (max-width: 47rem) {
+    .brand .name { font-size: 1.05rem; }
+    .brand .status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .support-label { display: none; }
+  }
+  @media (max-width: 38rem) {
+    :global(html[data-workspace="standalone"]) .brand .name { display: none; }
+  }
+  @media (max-width: 30rem) {
+    .topbar .brand .status { display: none; }
   }
   .toast {
     position: fixed;
