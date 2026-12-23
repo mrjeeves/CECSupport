@@ -47,8 +47,8 @@
 <dialog bind:this={dialog} aria-labelledby="repair-access" aria-describedby="repair-details"
   oncancel={(event) => { event.preventDefault(); if (!busy) settle("cancel"); }}>
   <h2 id="repair-access">Administrator access needed</h2>
-  <p id="repair-details">To continue with <strong>{action}</strong>, approve the Windows prompt to install or repair the CEC Support service. This service runs in the background and starts with Windows.</p>
-  <p>CEC Support will reconnect and continue automatically. Your support permissions stay the same.</p>
+  <p id="repair-details">To continue with <strong>{action}</strong>, approve the Windows prompt to install or repair the Critical Support service. This service runs in the background and starts with Windows.</p>
+  <p>Critical Support will reconnect and continue automatically. Your support permissions stay the same.</p>
   {#if message}<p role="alert">{message}</p>{/if}
   {#if busy}<p role="status">{approved ? "Checking repair access…" : "Waiting for Windows…"}</p>{/if}
   <div class="choices">

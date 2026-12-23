@@ -102,7 +102,7 @@
         />
         <span>Use system title bars</span>
       </label>
-      <p class="desc">Quit and reopen CEC Support to apply this to all windows.</p>
+      <p class="desc">Quit and reopen Critical Support to apply this to all windows.</p>
     </section>
   {/if}
 
@@ -110,7 +110,7 @@
   <section class="card block">
     <h3>Background service</h3>
     <p class="desc">
-      Keeps CEC Support connected after a restart, so your technician can finish a repair that
+      Keeps Critical Support connected after a restart, so your technician can finish a repair that
       needs the computer to reboot. You stay in control: every connection still needs your
       approval.
     </p>
@@ -140,7 +140,7 @@
   <section class="card block">
     <h3>Startup</h3>
     <p class="desc">
-      When CEC Support opens with this computer. The default keeps a repair
+      When Critical Support opens with this computer. The default keeps a repair
       going across a restart: while your technician still has access, the app
       comes back on its own after you log in.
     </p>
@@ -218,7 +218,7 @@
   <section class="card block">
     <h3>Updates</h3>
     <p class="desc">
-      CEC Support keeps itself up to date so your technician is always working with a version
+      Critical Support keeps itself up to date so your technician is always working with a version
       that matches theirs. It checks quietly in the background — you don't have to do anything.
     </p>
 
@@ -278,7 +278,7 @@
 
       {#if managed}
         <p class="muted">
-          This copy of CEC Support can't replace its own files — it was installed for all users,
+          This copy of Critical Support can't replace its own files — it was installed for all users,
           or through a package manager. It still checks for new versions and will tell you when
           one is out; installing it means running the installer again.
         </p>
@@ -289,7 +289,7 @@
             checked={update.enabled}
             onchange={(e) => void store.setUpdatePrefs({ enabled: e.currentTarget.checked })}
           />
-          <span>Keep CEC Support up to date automatically</span>
+          <span>Keep Critical Support up to date automatically</span>
         </label>
       {/if}
 
@@ -298,7 +298,7 @@
   </section>
 
   <footer class="ver">
-    CEC Support{store.version ? ` v${store.version}` : ""}
+    Critical Support{store.version ? ` v${store.version}` : ""}
     · by Critical Error Computing
   </footer>
   {/if}
