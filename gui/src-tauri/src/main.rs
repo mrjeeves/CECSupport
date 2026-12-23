@@ -90,13 +90,13 @@ mod traffic_capture;
 mod webview_memory;
 
 #[tauri::command]
-fn workspace_mode(window: tauri::WebviewWindow) -> (&'static str, u32) {
+fn workspace_mode(window: tauri::WebviewWindow) -> (&'static str, u32, bool, u32) {
     #[cfg(cec_desktop_dock)]
     if window.label() == "main" {
         return dock::mode();
     }
     let _ = window;
-    ("none", 0)
+    ("none", 0, false, 0)
 }
 
 #[tauri::command]

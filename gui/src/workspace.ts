@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-type Mode = ["none" | "standalone" | "grouped", number];
+type Mode = ["none" | "standalone" | "grouped", number, boolean, number];
 
 // The browser, popouts and support sessions never bind a workspace.
 export function connectWorkspace(firstFrame: Promise<void> = Promise.resolve()) {
@@ -22,9 +22,12 @@ export function connectWorkspace(firstFrame: Promise<void> = Promise.resolve()) 
     announced = true;
     await invoke("workspace_ready");
   };
-  const set = ([mode, height]: Mode) => {
+  const set = ([mode, height, sidebar, footer]: Mode) => {
     if (!active) return;
     root.dataset.workspace = mode;
+    root.dataset.placement = sidebar ? "sidebar" : mode === "grouped" ? "tabs" : "standalone";
+    if (footer > 0) root.style.setProperty("--cds-footer-height", (footer / window.devicePixelRatio) + "px");
+    else root.style.removeProperty("--cds-footer-height");
     if (height > 0) root.style.setProperty("--cds-native-height", (height / window.devicePixelRatio) + "px");
     else root.style.removeProperty("--cds-native-height");
     if (mode !== "none" && !announced) void ready().catch(console.warn);
@@ -43,6 +46,8 @@ export function connectWorkspace(firstFrame: Promise<void> = Promise.resolve()) 
     active = false;
     stop?.();
     delete root.dataset.workspace;
+    delete root.dataset.placement;
+    root.style.removeProperty("--cds-footer-height");
     root.style.removeProperty("--cds-native-height");
   };
 }

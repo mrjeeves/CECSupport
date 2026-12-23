@@ -45,15 +45,20 @@ test("a fresh layout wins over the initial read and readiness waits for the firs
   let unlock;
   const stop = f.start(new Promise(resolve => { unlock = resolve; }));
   await tick();
-  f.emit(["grouped", 60]);
+  f.emit(["grouped", 60, true, 57]);
   f.reply(["standalone", 72]);
   await tick();
   assert.equal(f.root.dataset.workspace, "grouped");
   assert.equal(f.root.style["--cds-native-height"], "40px");
+  assert.equal(f.root.dataset.placement, "sidebar");
+  assert.equal(f.root.style["--cds-footer-height"], "38px");
+  f.emit(["grouped", 30, false, 57]);
+  assert.equal(f.root.dataset.placement, "tabs");
+  assert.equal(f.root.style["--cds-native-height"], "20px");
   assert.deepEqual(f.calls, []);
   unlock();
   await tick();
-  f.emit(["standalone", 72]);
+  f.emit(["standalone", 72, false, 57]);
   await tick();
   assert.equal(f.root.style["--cds-native-height"], "48px");
   assert.deepEqual(f.calls, ["workspace_ready"]);
@@ -61,6 +66,8 @@ test("a fresh layout wins over the initial read and readiness waits for the firs
   stop();
   assert.equal(f.stopped, 1);
   assert.equal(f.root.dataset.workspace, undefined);
+  assert.equal(f.root.dataset.placement, undefined);
+  assert.equal(f.root.style["--cds-footer-height"], undefined);
   assert.equal(f.root.style["--cds-native-height"], undefined);
 });
 

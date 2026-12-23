@@ -8,6 +8,8 @@ The workspace receives the product title, icon, layout and visible update state.
 
 Critical Support is the display name. The package name remains CEC Support to preserve existing Windows and Linux package identities. The service key, executable, login item and settings paths stay unchanged. The approval, tray and second-launch handlers request a native reveal of a parked tab. Approval still belongs to the customer. Toolbox, Performance and technician windows stay separate.
 
+The Windows connector targets Dock-52380e6a454e58abcdb1c221. Grouped windows use one native outline, 6 DIP resize edges and the monitor work area when maximized. The WebView uses physical frame metrics converted once at the display scale. The shared 38 DIP footer stays outside the scrolling body and blends into the sidebar. The main app stays independent when the matching component is missing.
+
 ## Local checks
 
 Run these commands from `gui` with the project dependencies, CMake and Visual Studio 2022 installed.

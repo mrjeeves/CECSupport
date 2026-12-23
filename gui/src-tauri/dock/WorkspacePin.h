@@ -1,2 +1,2 @@
-#define WORKSPACE_PATH L"CEC Shared\\Dock-61e7132cfa9a35a361643dff\\CECWorkspace.dll"
-#define WORKSPACE_HASH "61e7132cfa9a35a361643dffa34c8edcf0ed8af795029b49fc8cd81ee1b6be5c"
+#define WORKSPACE_PATH L"CEC Shared\\Dock-52380e6a454e58abcdb1c221\\CECWorkspace.dll"
+#define WORKSPACE_HASH "52380e6a454e58abcdb1c22182bda0ee5509505419cb8341722f85e6f3cc79be"

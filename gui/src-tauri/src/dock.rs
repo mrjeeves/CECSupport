@@ -18,7 +18,7 @@ use windows_sys::Win32::{
 };
 
 const PRODUCT_ID: u32 = 4;
-// Low byte is the layout, upper bits are the SDK header in physical pixels.
+// Layout flags and physical header/footer sizes are published atomically.
 static MODE: AtomicU32 = AtomicU32::new(0);
 thread_local! {
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
@@ -31,6 +31,7 @@ extern "system" {
 
 extern "system" {
     fn CecDockHeaderHeightAtDpi(width: i32, height: i32, dpi: u32) -> i32;
+    fn CecDockFooterHeightAtDpi(dpi: u32) -> i32;
     fn CecDockAttach(root: RawWindow, id: u32) -> i32;
     fn CecDockArea(root: RawWindow, rect: *mut RECT) -> i32;
     fn CecDockUpdate(root: RawWindow, stage: u32);
@@ -45,14 +46,14 @@ struct Host {
     main: tauri::WebviewWindow,
 }
 
-pub fn mode() -> (&'static str, u32) {
+pub fn mode() -> (&'static str, u32, bool, u32) {
     let value = MODE.load(Ordering::Relaxed);
-    let layout = match value & 255 {
+    let layout = match value & 3 {
         1 => "standalone",
         2 => "grouped",
         _ => "none",
     };
-    (layout, value >> 8)
+    (layout, (value >> 8) & 4095, value & 4 != 0, value >> 20)
 }
 
 impl Host {
@@ -100,7 +101,9 @@ impl Host {
             GetDpiForWindow(self.root),
         )
         .max(0) as u32;
-        let next = (header << 8) | if r.left == 0 && r.top == 0 { 1 } else { 2 };
+        let footer = CecDockFooterHeightAtDpi(GetDpiForWindow(self.root)).clamp(0, 4095) as u32;
+        let placement = if r.left > 0 { 6 } else if r.top > 0 { 2 } else { 1 };
+        let next = (footer << 20) | (header.min(4095) << 8) | placement;
         if MODE.swap(next, Ordering::Relaxed) != next {
             let _ = self.main.emit_to("main", "cec-layout", mode());
         }

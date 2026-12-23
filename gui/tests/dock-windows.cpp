@@ -49,6 +49,16 @@ int main()
                 a->join(b->root);
                 b->reconcile();
                 CHECK(a->shared() && b->shared() && cec::get(b->root, cec::parked));
+                CHECK(a->groupedFrame && b->groupedFrame);
+                CHECK(a->frameHit({2, 150}) == HTLEFT);
+                CHECK(a->frameHit({a->body.right - 1, a->body.bottom - 1}) == HTBOTTOMRIGHT);
+                for (UINT dpi : {96u, 120u, 144u, 192u})
+                {
+                    const int edge = MulDiv(6, dpi, 96);
+                    CHECK(cec::Dock::resizeHit({edge - 1, 120}, 900, 600, dpi) == HTLEFT);
+                    CHECK(!cec::Dock::resizeHit({edge, 120}, 900, 600, dpi));
+                    CHECK(CecDockFooterHeightAtDpi(dpi) == MulDiv(38, dpi, 96));
+                }
                 CHECK(CecDockArea(a->root, &area));
                 CHECK(mode == 1 ? (area.top > 0 && !area.left)
                                 : (!area.top && area.left == a->px(mode == 2 ? 40 : 218)));

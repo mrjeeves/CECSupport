@@ -1,16 +1,18 @@
+@import "./cds/footer.css";
 @font-face{font-family:CDSSaira;src:url("./cds/font-saira-500.woff2") format("woff2");font-weight:500}
 @font-face{font-family:CDSTitle;src:url("./cds/font-saira-condensed-700.woff2") format("woff2");font-weight:700}
 @font-face{font-family:CDSMono;src:url("./cds/font-ibm-plex-mono-500.woff2") format("woff2");font-weight:500}
-.cds-footer,.cds-icon{display:none}
+html:not([data-workspace=standalone],[data-workspace=grouped]) .cds-host footer.cds-footer,.cds-icon{display:none}
 html:is([data-workspace=standalone],[data-workspace=grouped]) .cds-host {
-  --cds-header:clamp(28px,var(--cds-native-height,min(5.37037vw,8.45481vh)),48px);
+  --cds-header:var(--cds-native-height,clamp(28px,min(5.37037vw,8.45481vh),48px));
   --cds-icon:calc(var(--cds-header) * .708333);
-  --cds-inset:15px;
+  --cds-inset:15px;--cds-mono:CDSMono;
+  border:none;box-shadow:none;border-radius:0;
   font-family:CDSSaira,sans-serif;
 }
 html[data-workspace=standalone] .cds-host{--cds-inset:80px}
 html:is([data-workspace=standalone],[data-workspace=grouped]) .cds-host.with-frame {
-  grid-template-rows:var(--cds-header) minmax(0,1fr) 38px;
+  grid-template-rows:var(--cds-header) minmax(0,1fr) var(--cds-footer-height,38px);
 }
 html:is([data-workspace=standalone],[data-workspace=grouped]) .cds-host {
   & > header.topbar {
@@ -39,10 +41,8 @@ html:is([data-workspace=standalone],[data-workspace=grouped]) .cds-host {
   & .topbar .tools {padding-block:0;align-items:center}
   & .topbar .tools button {max-height:calc(var(--cds-header) - 2px)}
   & footer.cds-footer {
-    grid-area:3/1;box-sizing:border-box;display:flex;flex:0 0 38px;height:38px;min-width:0;
-    align-items:center;justify-content:space-between;padding:0 clamp(8px,2%,20px);
-    border-top:1px solid #302c47;background:#090914;color:#aaaac2;
-    font:500 11px/14px CDSMono,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;
+    grid-area:3/1;display:flex;min-width:0;font-variant-numeric:tabular-nums;
+    height:var(--cds-footer-height,38px);min-height:var(--cds-footer-height,38px);max-height:var(--cds-footer-height,38px);
   }
   & .cds-footer .version {overflow:hidden;text-overflow:ellipsis}
   & .cds-footer button {display:flex;align-items:center;gap:10px;font:inherit;color:#cdcce0;
@@ -62,5 +62,39 @@ html:is([data-workspace=standalone],[data-workspace=grouped]) .cds-host {
   @media(max-width:390px) {
     & .cds-footer button {gap:4px}
     & .cds-footer button b,& .cds-footer button span:nth-child(3) b {min-width:0}
+  }
+}
+
+html:is([data-workspace=standalone],[data-workspace=grouped]) .cds-host.with-frame {
+  & .topbar :is(.window-controls,.header-actions,.tools,.actions,.caption,.brand,.brandtext,.home) {
+    min-height:0;max-height:100%;padding-block:0;
+  }
+  & .topbar :is(.window-controls,.header-actions,.tools,.actions) button {
+    min-height:0;max-height:calc(var(--cds-header) - 1px);padding-block:0;
+  }
+  & .topbar :is(.window-controls,.tools) svg {max-height:calc(var(--cds-header) - 2px)}
+  & .topbar .brand .name {line-height:1;font-size:calc(var(--cds-header) * .479167)}
+  @media(max-width:530px){
+    & .topbar.framed {grid-template-columns:minmax(0,1fr) auto auto;column-gap:2px}
+    & .topbar .support {min-width:0;max-width:25vw;overflow:hidden}
+    & .topbar .brand {overflow:hidden;gap:3px}
+    & .topbar .tools .header-action span {display:none}
+    & .topbar .tools .header-action {width:26px;min-width:0;padding-inline:3px}
+    & .topbar .window-controls button {width:clamp(18px,8vw,36px);min-width:0;padding-inline:0}
+  }
+  @media(max-width:300px){
+    & .topbar .tools .header-action {width:18px;padding:0}
+    & .topbar .window-controls button {width:18px}
+    & footer.cds-footer {gap:4px;padding-inline:4px}
+    & .cds-footer button {gap:3px}
+  }
+  @media(max-width:210px){
+    & .cds-footer button span:nth-child(2),& .cds-footer button span:nth-child(3){display:none}
+    & .topbar .tools .header-action:first-child {display:none}
+  }
+  @media(max-width:130px){
+    & .topbar .brand {visibility:hidden}
+    & .topbar.framed {padding:0;gap:0}
+    & .topbar .window-controls button {width:16px}
   }
 }
