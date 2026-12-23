@@ -1,4 +1,7 @@
 <script lang="ts">
+  import "../cds-frame.css";
+  import { version as packageVersion } from "../../package.json";
+  import cdsIcon from "../cds/icon.png";
   import { onMount, onDestroy, untrack } from "svelte";
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
@@ -26,9 +29,9 @@
   // Schedule once in the main window, independently of Overview navigation.
   monitorToolbox(true);
   const latestPerformance = $derived(performance.history.at(-1));
-  const cpu = $derived(performanceTrendValue(latestPerformance, "cpu", performance.scope));
-  const memory = $derived(performanceTrendValue(latestPerformance, "memory", performance.scope));
-  const scope = $derived(performance.scope === "system" ? "System" : "Combined");
+  const cpu = $derived(performanceTrendValue(latestPerformance, "cpu", "allmystuff"));
+  const memory = $derived(performanceTrendValue(latestPerformance, "memory", "allmystuff"));
+  const scope = "Combined";
   const connected = $derived(store.liveSessions.some(({ state }) => state === "active"));
   const supportStatus = $derived(store.demo ? "Preview"
     : connected ? "Technician connected"
@@ -97,11 +100,12 @@
   let request = $derived(store.request);
 </script>
 
-<div class="shell" class:with-frame={frame.visible}>
+<div class="shell cds-host" class:with-frame={frame.visible}>
   <header class="topbar" class:framed={frame.visible} data-tauri-drag-region={frame.drag}>
     <div class="brand" data-tauri-drag-region={frame.deepDrag}>
+      <img class="cds-icon" src={cdsIcon} alt="" draggable="false" />
       <img class="mark" src={cecLogo} alt="" aria-hidden="true" draggable="false" />
-      <h1 class="name">Critical <span class="name-dim">Support</span></h1>
+      <h1 class="name">Critical <span class="name-dim cds-accent">Support</span></h1>
       {#if store.view === "start" && !store.activeChatPeer}
         <span class="status" class:online={!store.demo && store.online} role="status">{supportStatus}</span>
       {/if}
@@ -164,10 +168,10 @@
     </div>
   </main>
 
-  <footer class="workspace-footer" inert={!!request || !!store.confirmDialog || !!store.updateRepair}>
-    <span class="version">{store.version ? "v" + store.version : "Critical Support"}</span>
+  <footer class="workspace-footer cds-footer" inert={!!request || !!store.confirmDialog || !!store.updateRepair}>
+    <span class="version">v{store.version || packageVersion}</span>
     <button type="button" onclick={openPerformancePopout}
-      title={scope === "System" ? "Whole computer usage" : "Critical Support, AllMyStuff and MyOwnMesh combined"}>
+      title="Critical Support, AllMyStuff and MyOwnMesh combined">
       <span>{scope}</span>
       <span>CPU <b>{performancePercent(cpu)}</b></span>
       <span>RAM <b>{memory === null ? "—" : humanBytes(memory)}</b></span>
@@ -530,40 +534,6 @@
   }
   @media (max-width: 30rem) {
     .topbar .brand .status { display: none; }
-  }
-  /* The host owns the footer inside its viewport. The dock owns the outer seam. */
-  .workspace-footer { display: none; }
-  :global(html:is([data-workspace="standalone"], [data-workspace="grouped"])) .workspace-footer {
-    display: flex;
-    box-sizing: border-box;
-    align-items: center;
-    justify-content: space-between;
-    height: 38px;
-    flex: 0 0 38px;
-    padding: 0 clamp(8px, 2%, 20px);
-    border-top: 1px solid #302c47;
-    background: #090914;
-    color: #aaaac2;
-    font: 500 11px/14px "IBM Plex Mono", Consolas, monospace;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  :global(html:is([data-workspace="standalone"], [data-workspace="grouped"])) .topbar.framed {
-    min-height: clamp(34px, min(5.37vw, 8.45dvh), 48px);
-    border-bottom-color: #302c47;
-  }
-  .workspace-footer .version { overflow: hidden; text-overflow: ellipsis; }
-  .workspace-footer button {
-    display: flex; align-items: center; gap: 10px; font: inherit;
-    cursor: pointer; color: #cdcce0; background: transparent; border: 0; padding: 5px 0;
-  }
-  .workspace-footer button:is(:hover, :focus-visible) { color: #48e9ff; }
-  .workspace-footer button span:first-child { padding-right: 10px; border-right: 1px solid #393752; }
-  .workspace-footer b { display: inline-block; min-width: 6ch; font-weight: 500; color: #86ecff; }
-  .workspace-footer span:nth-child(3) b { min-width: 9ch; color: #e2c1ff; }
-  @media (max-width: 390px) {
-    .workspace-footer button { gap: 5px; }
-    .workspace-footer b, .workspace-footer span:nth-child(3) b { min-width: 0; }
   }
   .toast {
     position: fixed;

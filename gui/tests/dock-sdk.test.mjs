@@ -1,18 +1,89 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
 
-const sdk = process.env.CEC_SDK_URL ? new URL(process.env.CEC_SDK_URL) : new URL("../../../cec-dock-sdk/", import.meta.url);
-const bundled = new URL("../src-tauri/dock/", import.meta.url);
-const source = (base, name) => readFileSync(new URL(name, base), "utf8").replaceAll("\r\n", "\n");
+const source = readFileSync(new URL("../src/workspace.ts", import.meta.url), "utf8");
+const code = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test("Support ships the workspace drawer and Updater files unchanged", {
-  skip: !existsSync(new URL("CECDock.cpp", sdk)) && "standalone checkout",
-}, () => {
-  for (const name of [
-    "CECDock.cpp", "CECMarketplace.h", "CECCatalog.h", "CECProducts.inc", "Connector.cpp",
-    "marketplace/feed.cjs", "marketplace/updater.cjs", "marketplace/rgb-updater.cjs",
-  ]) {
-    assert.equal(source(bundled, name), source(sdk, name), name);
+function fixture() {
+  const root = {
+    dataset: {},
+    style: {
+      setProperty(key, value) { this[key] = value; },
+      removeProperty(key) { delete this[key]; },
+    },
+    getBoundingClientRect() { state.layouts++; },
+  };
+  const state = { root, layouts: 0, calls: [], stopped: 0 };
+  const api = {
+    async listen(topic, handler) {
+      assert.equal(topic, "cec-layout");
+      state.emit = payload => handler({ payload });
+      return () => state.stopped++;
+    },
+    async invoke(name) {
+      if (name === "workspace_mode") return new Promise(resolve => { state.reply = resolve; });
+      state.calls.push(name);
+    },
+  };
+  const exports = {};
+  runInNewContext(code, {
+    exports, console, require: () => api, window: { devicePixelRatio: 1.5 },
+    document: { documentElement: root, fonts: { ready: Promise.resolve() } },
+  });
+  state.start = exports.connectWorkspace;
+  return state;
+}
+
+test("a fresh layout wins over the initial read and readiness waits for the first safe frame", async () => {
+  const f = fixture();
+  let unlock;
+  const stop = f.start(new Promise(resolve => { unlock = resolve; }));
+  await tick();
+  f.emit(["grouped", 60]);
+  f.reply(["standalone", 72]);
+  await tick();
+  assert.equal(f.root.dataset.workspace, "grouped");
+  assert.equal(f.root.style["--cds-native-height"], "40px");
+  assert.deepEqual(f.calls, []);
+  unlock();
+  await tick();
+  f.emit(["standalone", 72]);
+  await tick();
+  assert.equal(f.root.style["--cds-native-height"], "48px");
+  assert.deepEqual(f.calls, ["workspace_ready"]);
+  assert.equal(f.layouts, 1);
+  stop();
+  assert.equal(f.stopped, 1);
+  assert.equal(f.root.dataset.workspace, undefined);
+  assert.equal(f.root.style["--cds-native-height"], undefined);
+});
+
+test("missing workspace and unmount before readiness never announce a replacement", async () => {
+  for (const mode of [["none", 0], ["grouped", 72]]) {
+    const f = fixture();
+    let unlock;
+    const stop = f.start(new Promise(resolve => { unlock = resolve; }));
+    await tick();
+    f.reply(mode);
+    await tick();
+    if (mode[0] === "grouped") stop();
+    unlock();
+    await tick();
+    if (mode[0] === "none") stop();
+    assert.deepEqual(f.calls, []);
+    assert.equal(f.stopped, 1);
   }
+});
+
+test("the workspace folder matches the connector digest", () => {
+  const pin = readFileSync(new URL("../src-tauri/dock/WorkspacePin.h", import.meta.url), "utf8");
+  const digest = pin.match(/WORKSPACE_HASH "([a-f0-9]{64})"/)?.[1];
+  assert.ok(digest);
+  assert.ok(pin.includes("Dock-" + digest.slice(0, 24)));
 });

@@ -1,7 +1,7 @@
 //! Local Windows main-window adapter. No support, chat or device data crosses
 //! this boundary. Geometry and update indicators are owned by the UI thread.
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use tauri::{Emitter, Manager};
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -17,16 +17,21 @@ use windows_sys::Win32::{
     },
 };
 
-const SUPPORT: u32 = 4;
-static MODE: AtomicU8 = AtomicU8::new(0);
+const PRODUCT_ID: u32 = 4;
+// Low byte is the layout, upper bits are the SDK header in physical pixels.
+static MODE: AtomicU32 = AtomicU32::new(0);
 thread_local! {
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
 }
 
+#[link(name = "user32")]
 extern "system" {
+    fn GetDpiForWindow(root: RawWindow) -> u32;
+}
+
+extern "system" {
+    fn CecDockHeaderHeightAtDpi(width: i32, height: i32, dpi: u32) -> i32;
     fn CecDockAttach(root: RawWindow, id: u32) -> i32;
-    #[cfg(not(feature = "shared-workspace"))]
-    fn CecMarketplaceAttach(root: RawWindow) -> i32;
     fn CecDockArea(root: RawWindow, rect: *mut RECT) -> i32;
     fn CecDockUpdate(root: RawWindow, stage: u32);
     fn CecDockResuming(root: RawWindow) -> i32;
@@ -40,12 +45,14 @@ struct Host {
     main: tauri::WebviewWindow,
 }
 
-pub fn mode() -> &'static str {
-    match MODE.load(Ordering::Relaxed) {
+pub fn mode() -> (&'static str, u32) {
+    let value = MODE.load(Ordering::Relaxed);
+    let layout = match value & 255 {
         1 => "standalone",
         2 => "grouped",
         _ => "none",
-    }
+    };
+    (layout, value >> 8)
 }
 
 impl Host {
@@ -87,7 +94,13 @@ impl Host {
         if self.view.SetBounds(bounds).is_err() {
             return;
         }
-        let next = if r.left == 0 && r.top == 0 { 1 } else { 2 };
+        let header = CecDockHeaderHeightAtDpi(
+            r.right - r.left,
+            r.bottom - r.top,
+            GetDpiForWindow(self.root),
+        )
+        .max(0) as u32;
+        let next = (header << 8) | if r.left == 0 && r.top == 0 { 1 } else { 2 };
         if MODE.swap(next, Ordering::Relaxed) != next {
             let _ = self.main.emit_to("main", "cec-layout", mode());
         }
@@ -135,7 +148,9 @@ unsafe extern "system" fn subclass(
 pub fn reveal_parked() {
     if let Some(host) = HOST.with(|slot| slot.borrow().clone()) {
         unsafe {
-            if !GetPropW(host.root, windows_sys::w!("CEC.Workspace.1.Parked")).is_null() {
+            if CecDockResuming(host.root) == 0
+                && !GetPropW(host.root, windows_sys::w!("CEC.Workspace.1.Parked")).is_null()
+            {
                 ShowWindow(host.root, SW_SHOWNOACTIVATE);
             }
         }
@@ -152,11 +167,11 @@ pub fn attach(app: &tauri::AppHandle) {
     if let Err(error) = window.with_webview(move |webview| unsafe {
         let Ok(root) = main.hwnd() else { return };
         let layout = RegisterWindowMessageW(windows_sys::w!("CEC.Workspace.1.Layout"));
-        if layout == 0 || CecDockAttach(root.0, SUPPORT) == 0 {
+        if layout == 0 || CecDockAttach(root.0, PRODUCT_ID) == 0 {
             tracing::warn!("Critical Support docking unavailable");
             return;
         }
-        if SetWindowSubclass(root.0, Some(subclass), SUPPORT as usize, layout as usize) == 0 {
+        if SetWindowSubclass(root.0, Some(subclass), PRODUCT_ID as usize, layout as usize) == 0 {
             tracing::warn!("Could not attach Critical Support layout");
             return;
         }
@@ -166,14 +181,16 @@ pub fn attach(app: &tauri::AppHandle) {
             main,
         };
         HOST.with(|slot| slot.replace(Some(host.clone())));
-        #[cfg(not(feature = "shared-workspace"))]
-        if CecMarketplaceAttach(root.0) == 0 {
-            tracing::warn!("Applications drawer unavailable");
-        }
         host.fit();
     }) {
         tracing::warn!("Critical Support window unavailable: {error}");
     }
+}
+
+// Consult the UI-thread reservation before any startup visibility change.
+pub fn resuming() -> bool {
+    HOST.with(|slot| slot.borrow().clone())
+        .is_some_and(|host| unsafe { CecDockResuming(host.root) != 0 })
 }
 
 pub fn ready(app: &tauri::AppHandle) {

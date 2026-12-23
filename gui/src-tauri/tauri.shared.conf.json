@@ -1,8 +1,0 @@
-{
-  "bundle": {
-    "resources": {
-      "resources/runtime/": null,
-      "dock/marketplace/": null
-    }
-  }
-}

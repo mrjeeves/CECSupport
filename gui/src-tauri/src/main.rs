@@ -90,13 +90,13 @@ mod traffic_capture;
 mod webview_memory;
 
 #[tauri::command]
-fn workspace_mode(window: tauri::WebviewWindow) -> &'static str {
+fn workspace_mode(window: tauri::WebviewWindow) -> (&'static str, u32) {
     #[cfg(cec_desktop_dock)]
     if window.label() == "main" {
         return dock::mode();
     }
     let _ = window;
-    "none"
+    ("none", 0)
 }
 
 #[tauri::command]
@@ -3032,6 +3032,8 @@ fn run_gui() -> ExitCode {
                 kvm_tunnel_repair: tokio::sync::Mutex::new(()),
                 keep_background: std::sync::atomic::AtomicBool::new(settings.keep_background),
             });
+            #[cfg(cec_desktop_dock)]
+            let minimized = minimized || dock::resuming();
             if !minimized {
                 reveal_main_window(app.handle());
             }

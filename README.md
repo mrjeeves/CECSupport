@@ -1,6 +1,6 @@
 # Critical Support
 
-[Windows app drawer, tabs and local build checks](docs/CEC-WORKSPACE.md)
+[Windows docking, tabs and local build checks](docs/CEC-WORKSPACE.md)
 
 **Remote help by support number from Critical Error Computing** — a tiny, calm app a
 customer runs so a CEC technician can view and control their screen to fix
