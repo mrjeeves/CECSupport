@@ -1,8 +1,9 @@
 function New-SetupBundle {
     param([string]$Payload, [string]$OutputDir, [string]$OutputName, [string]$Version,
-        [string]$Name, [string]$Logo, [string]$Brand, [string]$Icon)
+        [string]$Name, [string]$DisplayName, [string]$Logo, [string]$Brand, [string]$Icon)
 
     if ($Version -notmatch '^\d+\.\d+\.\d+$' -or $Name -notmatch '^[a-zA-Z0-9 ]+$' -or
+        $DisplayName -notmatch '^[a-zA-Z0-9 ]+$' -or
         $OutputName -notmatch '^[a-zA-Z0-9_.-]+\.exe$') { throw 'Unexpected package metadata' }
 
     $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -13,10 +14,10 @@ function New-SetupBundle {
     @"
 using System.Reflection;
 [assembly: AssemblyProduct("$Name")]
-[assembly: AssemblyTitle("$Name Setup")]
+[assembly: AssemblyTitle("$DisplayName Setup")]
 [assembly: AssemblyFileVersion("$Version.0")]
 internal static class Build {
-    internal const string Name="$Name", Version="$Version", Hash="$hash";
+    internal const string Name="$Name", DisplayName="$DisplayName", Version="$Version", Hash="$hash";
 }
 "@ | Set-Content -LiteralPath "$stage/Build.cs" -Encoding ascii
     $compilerArgs = @(

@@ -6,6 +6,8 @@ This x64 launcher embeds one unmodified Tauri NSIS installer. It shows the app v
 
 ## Build and verify
 
+The launcher shows the main window title, **Critical Support**. Windows still uses the **CEC Support** package name for installer verification, the installation folder and the uninstall entry. This keeps upgrades on the existing installation.
+
 Use PowerShell 7 on x64 Windows with .NET Framework 4.8. From the repository root, after the Windows Tauri bundle step, use a clean build directory and a trusted NSIS file from the same release.
 
 ```powershell
