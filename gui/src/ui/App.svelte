@@ -78,7 +78,9 @@
     let active = true;
     let stopDestination: (() => void) | undefined;
     if (isTauri()) {
-      void onPerformanceDestination(() => store.openSettings()).then((stop) => {
+      void onPerformanceDestination((destination) =>
+        store.openSettings(destination === "performance-settings" ? "performance" : "general")
+      ).then((stop) => {
         if (active) stopDestination = stop;
         else stop();
       }).catch((error) => console.warn("Performance navigation:", error));

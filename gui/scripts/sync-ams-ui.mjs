@@ -12,13 +12,20 @@ if (!/^v\d+\.\d+\.\d+$/.test(revision)) throw new Error("Invalid AllMyStuff rele
 const output = fileURLToPath(new URL("../src/ams/upstream/", import.meta.url));
 const stamp = join(output, ".revision");
 const sourceStamp = `${revision}:${createHash("sha256").update(readFileSync(new URL(import.meta.url))).digest("hex")}`;
-const cecPopoutOpacity = 100;
 const hostOverrides = {
   "window-frame.svelte.ts": [['title = $state("AllMyStuff")', 'title = $state("Critical Support")']],
-  "performance.ts": [["CEC Support and webview", "Critical Support and webview"], ["opacity: 70,", `opacity: ${cecPopoutOpacity},`]],
-  "native/performance_settings.rs": [
-    ["opacity: 70,", `opacity: ${cecPopoutOpacity},`],
-    ["assert_eq!(store.get().opacity, 70);", `assert_eq!(store.get().opacity, ${cecPopoutOpacity});`],
+  "performance.ts": [["CEC Support and webview", "Critical Support and webview"]],
+  // The main window and Toolbox already have their own refresh actions.
+  // Only Performance registers AMS window-local refresh handlers.
+  "ui/WindowControls.svelte": [
+    ["refresh = true", "refresh = app.performancePopout"],
+    ["Refresh this window and connections", "Refresh Performance"],
+  ],
+  // AMS and Support both use 100% opacity. Only the initial window mode
+  // differs. Leave saved sizes and AMS's legacy geometry migration intact.
+  "native/performance_window.rs": [
+    [".unwrap_or_default()\n            .migrate()",
+      ".unwrap_or_else(|| Preference { compact: true, ..Preference::default() })\n            .migrate()"],
   ],
   // The native client gets readings from the node. Leave the website's
   // traffic sampler and storage diagnostics out of this build.
@@ -26,6 +33,9 @@ const hostOverrides = {
     [/  \$effect\(\(\) => \{\n    const browser = app\.browserWorkspace;\n(?:    .*\n)+  \}\);\n/, ""],
   ],
   "ui/PerformanceWorkspace.svelte": [
+    ['  import { builtInKey } from "../app-options.svelte";\n', ""],
+    ['app.openAppSettings(builtInKey("performance"))', 'app.openSettings("performance")'],
+    [">App settings</button>", ">Performance settings</button>"],
     [">Manage meshes</button>", ">Support settings</button>"],
     ['  import BrowserHealth from "./BrowserHealth.svelte";\n', ""],
     ["        {#if app.browserWorkspace}<BrowserHealth />{/if}\n", ""],
@@ -76,11 +86,12 @@ const hostOverrides = {
   ],
   "ui/settings/PerformanceSection.svelte": [
     ["AllMyStuff and CEC Support", "AllMyStuff and Critical Support"],
-    ["Main Performance view uses the Tasks font size.", "Main Performance view font size"],
+    ["Performance uses the Tasks font size.", "Performance screen font size"],
   ],
 };
 const frontend = [
-  "window-frame.svelte.ts", "ui/WindowBar.svelte", "ui/WindowControls.svelte",
+  "window-frame.svelte.ts", "window-refresh.ts", "ui/WindowBar.svelte", "ui/WindowControls.svelte",
+  "ui/WindowIcon.svelte", "ui/tasks/AppIcon.svelte", "fleet-apps.ts", "ui/RefreshButton.svelte",
   "performance.ts", "performance-monitor.svelte.ts", "performance-settings.svelte.ts",
   "toolbox-alerts.svelte.ts", "toolbox-status.ts", "toolbox-progress.ts", "types.ts", "device-map.ts",
   "always-on.ts", "ui/tasks/Icon.svelte", "ui/FleetfilesCapacityBar.svelte", "ui/LocalToolboxCard.svelte",

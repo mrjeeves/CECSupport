@@ -67,6 +67,26 @@ mod performance_window {
     }
 
     include!("../../src/ams/upstream/native/performance_window.rs");
+
+    #[test]
+    fn support_starts_compact_and_opaque_but_preserves_saved_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("performance-window.json");
+        let fresh = PerformanceWindow::load_from(Some(path.clone()));
+        let preference = fresh.state.lock().preference;
+        assert!(preference.compact);
+        assert!(!fresh.should_restore());
+        assert_eq!(
+            preference.placement(preference.compact).1.inner_size,
+            performance_monitor::WIDGET_SIZE
+        );
+        assert_eq!(crate::performance_settings::Settings::default().opacity, 100);
+
+        std::fs::write(&path, r#"{"open":true,"compact":false}"#).unwrap();
+        let saved = PerformanceWindow::load_from(Some(path));
+        assert!(saved.should_restore());
+        assert!(!saved.state.lock().preference.compact);
+    }
 }
 // AMS places consoles and the popout with the same monitor-aware geometry.
 // This host only constructs the performance placement.
@@ -84,8 +104,8 @@ mod dock;
 mod toolbox_linux;
 #[path = "../../src/ams/upstream/native/traffic_capture.rs"]
 mod traffic_capture;
-// AMS 0.5.17 predates this helper. Switch to the identical upstream module
-// in sync-ams-ui.mjs with the next AMS pin that includes it.
+// The workspace can park a tab outside Tauri. Keep the native HWND
+// visibility check here so a hidden tab gets the lower WebView2 target.
 #[cfg(windows)]
 mod webview_memory;
 

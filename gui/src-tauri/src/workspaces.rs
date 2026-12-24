@@ -246,17 +246,9 @@ pub(crate) fn resize_performance_window(window: Window, compact: bool) -> Result
     if window.label() != monitor::WINDOW_LABEL {
         return Err("Use the Performance popout.".into());
     }
-    if window.is_maximized().map_err(|error| error.to_string())? {
-        window.unmaximize().map_err(|error| error.to_string())?;
-    }
-    let (width, height) = if compact {
-        monitor::WIDGET_SIZE
-    } else {
-        monitor::DASHBOARD_SIZE
-    };
     window
-        .set_size(tauri::LogicalSize::new(width, height))
-        .map_err(|error| error.to_string())
+        .state::<performance_window::PerformanceWindow>()
+        .switch_mode(&window, compact)
 }
 
 #[tauri::command]
@@ -265,7 +257,10 @@ pub(crate) fn open_performance_destination(
     destination: monitor::Destination,
 ) -> Result<(), String> {
     if window.label() != monitor::WINDOW_LABEL
-        || !matches!(destination, monitor::Destination::PrivateNetworking)
+        || !matches!(
+            destination,
+            monitor::Destination::PrivateNetworking | monitor::Destination::PerformanceSettings
+        )
     {
         return Err("This destination is unavailable here.".into());
     }
