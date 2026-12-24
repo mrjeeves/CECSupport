@@ -49,6 +49,15 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: test
         run: cargo test --workspace
+      - name: Check the Windows connector fallback without the optional workspace
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          cmake -S gui/tests -B target/dock-test -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build target/dock-test --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir target/dock-test -C Release --output-on-failure --no-tests=error
       - name: Sidecar target selection tests
         shell: bash
         run: |

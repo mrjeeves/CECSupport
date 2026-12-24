@@ -39,7 +39,7 @@ rust-version = "1.88.0"
 license = "MIT"
 authors = ["Chris Paul"]
 repository = "https://github.com/mrjeeves/CECSupport"
-description = "CEC Support — one-tap remote help desk over a private mesh, by Critical Error Computing."
+description = "Critical Support — one-tap remote help desk over a private mesh, by Critical Error Computing."
 
 [workspace.dependencies]
 anyhow = "1"

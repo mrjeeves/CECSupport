@@ -54,7 +54,7 @@ export const onTrafficCapture = (callback: (status: TrafficCaptureStatus) => voi
 export const trafficCapture = (action?: "start" | "stop") => invoke<TrafficCaptureStatus>("traffic_capture", { action });
 export type PerformancePawnIo = "missing" | "download" | "installed" | "restart";
 export const performancePawnIo = (install = false) => invoke<PerformancePawnIo | null>("performance_pawnio", { install });
-export type PerformanceDestination = "private-networking";
+export type PerformanceDestination = "private-networking" | "performance-settings";
 export const openPerformanceDestination = (destination: PerformanceDestination) =>
   invoke<void>("open_performance_destination", { destination });
 export const onPerformanceDestination = (callback: (destination: PerformanceDestination) => void) =>

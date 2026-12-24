@@ -5,7 +5,7 @@
   let { monitor, open }: { monitor: PerformanceMonitor; open: () => void } = $props();
   const system = $derived(monitor.scope === "system");
   const description = $derived(system ? "Usage across the whole computer"
-    : "Combined usage of CEC Support, AllMyStuff and MyOwnMesh, including their webviews and services. Expand the popout to see Processes.");
+    : "Combined usage of Critical Support, AllMyStuff and MyOwnMesh, including their webviews and services. Expand the popout to see Processes.");
 </script>
 
 <button class="card performance-card" class:live={monitor.history.length > 0}

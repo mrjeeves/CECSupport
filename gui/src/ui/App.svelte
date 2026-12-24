@@ -1,7 +1,11 @@
 <script lang="ts">
+  import "../cds-frame.css";
+  import { version as packageVersion } from "../../package.json";
+  import cdsIcon from "../cds/icon.png";
   import { onMount, onDestroy, untrack } from "svelte";
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
+  import { connectWorkspace, showWorkspaceApps } from "../workspace";
   import { fitMainWindow } from "../main-window-fit";
   import Overview from "./Overview.svelte";
   import ApproveModal from "./ApproveModal.svelte";
@@ -11,6 +15,8 @@
   import { frame } from "../ams/upstream/window-frame.svelte";
   import WindowControls from "../ams/upstream/ui/WindowControls.svelte";
   import { connectPerformanceSettings } from "../ams/upstream/performance-settings.svelte";
+  import { performancePercent, performanceTrendValue } from "../ams/upstream/performance";
+  import { humanBytes } from "../ams/upstream/types";
   import { usePerformanceMonitor } from "../ams/upstream/performance-monitor.svelte";
   import { monitorToolbox } from "../ams/upstream/toolbox-alerts.svelte";
   import { onPerformanceDestination, openPerformanceWindow, toolboxHealth } from "../ams/bridge";
@@ -23,6 +29,9 @@
   // Schedule once in the main window, independently of Overview navigation.
   monitorToolbox(true);
   const latestPerformance = $derived(performance.history.at(-1));
+  const cpu = $derived(performanceTrendValue(latestPerformance, "cpu", "allmystuff"));
+  const memory = $derived(performanceTrendValue(latestPerformance, "memory", "allmystuff"));
+  const scope = "Combined";
   const connected = $derived(store.liveSessions.some(({ state }) => state === "active"));
   const supportStatus = $derived(store.demo ? "Preview"
     : connected ? "Technician connected"
@@ -69,15 +78,19 @@
     let active = true;
     let stopDestination: (() => void) | undefined;
     if (isTauri()) {
-      void onPerformanceDestination(() => store.openSettings()).then((stop) => {
+      void onPerformanceDestination((destination) =>
+        store.openSettings(destination === "performance-settings" ? "performance" : "general")
+      ).then((stop) => {
         if (active) stopDestination = stop;
         else stop();
       }).catch((error) => console.warn("Performance navigation:", error));
     }
+    const stopWorkspace = isTauri() ? connectWorkspace() : undefined;
     const stopFit = isTauri() && contentEl && flowEl ? fitMainWindow(contentEl, flowEl) : undefined;
     return () => {
       active = false;
       stopFit?.();
+      stopWorkspace?.();
       stopDestination?.();
       stopSettings();
     };
@@ -89,11 +102,12 @@
   let request = $derived(store.request);
 </script>
 
-<div class="shell" class:with-frame={frame.visible}>
+<div class="shell cds-host" class:with-frame={frame.visible}>
   <header class="topbar" class:framed={frame.visible} data-tauri-drag-region={frame.drag}>
     <div class="brand" data-tauri-drag-region={frame.deepDrag}>
+      <img class="cds-icon" src={cdsIcon} alt="" draggable="false" />
       <img class="mark" src={cecLogo} alt="" aria-hidden="true" draggable="false" />
-      <h1 class="name">CEC <span class="name-dim">Support</span></h1>
+      <h1 class="name">Critical <span class="name-dim cds-accent">Support</span></h1>
       {#if store.view === "start" && !store.activeChatPeer}
         <span class="status" class:online={!store.demo && store.online} role="status">{supportStatus}</span>
       {/if}
@@ -106,6 +120,20 @@
     </div>
     <div class="header-actions" data-tauri-drag-region={frame.drag}>
       <div class="tools" inert={!!request || !!store.confirmDialog || !!store.updateRepair}>
+        <button
+          class="btn ghost small header-action workspace-apps"
+          aria-label="Install apps"
+          title="Switch to the Applications drawer in this workspace"
+          onclick={() => void showWorkspaceApps().catch(error => store.notify(String(error)))}
+        >
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <path d="M14 17.5h7m-3.5-3.5v7" />
+          </svg>
+          <span>Install apps</span>
+        </button>
         <button
           class="btn ghost small header-action"
           title="Refresh Toolbox, hardware, and KVMs"
@@ -155,6 +183,17 @@
     {/if}
     </div>
   </main>
+
+  <footer class="workspace-footer cds-footer" inert={!!request || !!store.confirmDialog || !!store.updateRepair}>
+    <span class="version">v{store.version || packageVersion}</span>
+    <button type="button" onclick={openPerformancePopout}
+      title="Critical Support, AllMyStuff and MyOwnMesh combined">
+      <span>{scope}</span>
+      <span>CPU <b>{performancePercent(cpu)}</b></span>
+      <span>RAM <b>{memory === null ? "—" : humanBytes(memory)}</b></span>
+      <span aria-label="Open Performance">ⓘ</span>
+    </button>
+  </footer>
 
   {#if request}
     <ApproveModal {request} />
@@ -280,7 +319,7 @@
   .shell.with-frame {
     display: grid;
     position: relative;
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   }
   .with-frame > :global(.scrim), .with-frame > .update-curtain {
     position: absolute;
@@ -343,6 +382,7 @@
     letter-spacing: 0.04em;
     color: var(--ink);
   }
+  :global(html:not([data-workspace="grouped"])) .btn.workspace-apps { display: none; }
   .header-action {
     justify-self: end;
   }
@@ -494,6 +534,23 @@
     .framed .status { margin: 0; padding: 0; border: 0; }
     .framed .tools, .framed .header-actions { gap: 0.1rem; }
     .framed .support-num { font-size: 0.8rem; }
+  }
+  /* The native handle occupies the first 66 logical pixels only when solo. */
+  :global(html[data-workspace="standalone"]) .topbar { padding-left: 80px; }
+  @media (max-width: 62rem) {
+    :global(html[data-workspace="standalone"]) .topbar { grid-template-columns: minmax(0, 1fr) auto auto; }
+    :global(html[data-workspace="standalone"]) .header-action > span { display: none; }
+  }
+  @media (max-width: 47rem) {
+    .brand .name { font-size: 1.05rem; }
+    .brand .status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .support-label { display: none; }
+  }
+  @media (max-width: 38rem) {
+    :global(html[data-workspace="standalone"]) .brand .name { display: none; }
+  }
+  @media (max-width: 30rem) {
+    .topbar .brand .status { display: none; }
   }
   .toast {
     position: fixed;

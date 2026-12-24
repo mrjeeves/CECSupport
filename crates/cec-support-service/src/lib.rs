@@ -101,7 +101,7 @@ pub fn current_manager() -> Result<Manager> {
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {
-        bail!("CEC Support service install is not supported on this platform")
+        bail!("Critical Support service install is not supported on this platform")
     }
 }
 
@@ -120,7 +120,7 @@ pub fn run(system: bool, cmd: ServiceCmd) -> Result<()> {
         return Ok(());
     }
 
-    let exe = std::env::current_exe().context("locating the CEC Support executable")?;
+    let exe = std::env::current_exe().context("locating the Critical Support executable")?;
     match manager {
         Manager::Systemd => systemd::run(scope, &exe, cmd),
         Manager::Launchd => launchd::run(scope, &exe, cmd),
@@ -167,7 +167,7 @@ pub fn render_systemd_unit(exec: &Path, system: bool, env: &[(String, String)]) 
     let exec = exec.display();
     let mut s = String::new();
     s.push_str("[Unit]\n");
-    s.push_str("Description=CEC Support — remote help desk agent\n");
+    s.push_str("Description=Critical Support — remote help desk agent\n");
     s.push_str("After=network-online.target\n");
     s.push_str("Wants=network-online.target\n\n");
     s.push_str("[Service]\n");
@@ -507,12 +507,12 @@ mod windows {
                     "obj=",
                     "LocalSystem",
                     "DisplayName=",
-                    SERVICE_NAME,
+                    "Critical Support",
                 ])?;
                 let _ = sc(&[
                     "description",
                     WINDOWS_SERVICE_NAME,
-                    "CEC Support — remote help desk agent (Critical Error Computing).",
+                    "Critical Support — remote help desk agent (Critical Error Computing).",
                 ]);
                 // Auto-restart on crash.
                 let _ = sc(&[
@@ -575,9 +575,9 @@ mod windows {
             ])
             .creation_flags(CREATE_NO_WINDOW)
             .status()
-            .context("hardening the CEC Support service directory")?;
+            .context("hardening the Critical Support service directory")?;
         if !status.success() {
-            bail!("couldn't protect the CEC Support service directory");
+            bail!("couldn't protect the Critical Support service directory");
         }
         Ok(())
     }
