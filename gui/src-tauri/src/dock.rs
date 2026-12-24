@@ -10,9 +10,10 @@ use windows_sys::Win32::{
     UI::{
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::{
-            GetParent, GetPropW, RegisterWindowMessageW, SetWindowPos, ShowWindow, SIZE_MINIMIZED,
-            SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
-            WINDOWPOS, WM_NCDESTROY, WM_SIZE, WM_WINDOWPOSCHANGED,
+            GetParent, GetPropW, GetWindowLongW, RegisterWindowMessageW, SetWindowLongW,
+            SetWindowPos, ShowWindow, GWL_STYLE, HWND_BOTTOM, SIZE_MINIMIZED, SWP_FRAMECHANGED,
+            SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, WINDOWPOS,
+            WM_NCDESTROY, WM_SIZE, WM_WINDOWPOSCHANGED, WS_CLIPSIBLINGS,
         },
     },
 };
@@ -76,15 +77,7 @@ impl Host {
             }
             let width = r.right - r.left;
             let height = r.bottom - r.top;
-            SetWindowPos(
-                container.0,
-                std::ptr::null_mut(),
-                r.left,
-                r.top,
-                width,
-                height,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            );
+            place_content(container.0, r);
             RECT {
                 left: 0,
                 top: 0,
@@ -102,12 +95,39 @@ impl Host {
         )
         .max(0) as u32;
         let footer = CecDockFooterHeightAtDpi(GetDpiForWindow(self.root)).clamp(0, 4095) as u32;
-        let placement = if r.left > 0 { 6 } else if r.top > 0 { 2 } else { 1 };
+        let placement = if r.left > 0 {
+            6
+        } else if r.top > 0 {
+            2
+        } else {
+            1
+        };
         let next = (footer << 20) | (header.min(4095) << 8) | placement;
         if MODE.swap(next, Ordering::Relaxed) != next {
             let _ = self.main.emit_to("main", "cec-layout", mode());
         }
     }
+}
+
+// The standalone grip is a native sibling over the left of the WebView.
+// Wry creates its full-client child with WS_CLIPCHILDREN only. Keep this
+// child behind the native controls and exclude their pixels from its paint.
+unsafe fn place_content(container: RawWindow, area: RECT) {
+    let style = GetWindowLongW(container, GWL_STYLE) as u32;
+    let mut flags = SWP_NOACTIVATE;
+    if style & WS_CLIPSIBLINGS == 0 {
+        SetWindowLongW(container, GWL_STYLE, (style | WS_CLIPSIBLINGS) as i32);
+        flags |= SWP_FRAMECHANGED;
+    }
+    SetWindowPos(
+        container,
+        HWND_BOTTOM,
+        area.left,
+        area.top,
+        area.right - area.left,
+        area.bottom - area.top,
+        flags,
+    );
 }
 
 unsafe extern "system" fn subclass(
@@ -201,8 +221,8 @@ pub fn ready(app: &tauri::AppHandle) {
         if let Some(host) = HOST.with(|slot| slot.borrow().clone()) {
             // SAFETY: only the local main window can have a reserved slot.
             unsafe {
+                host.fit();
                 if CecDockResuming(host.root) != 0 {
-                    host.fit();
                     CecDockReady(host.root);
                 }
             }
@@ -239,4 +259,72 @@ fn stage(app: &tauri::AppHandle, value: u32) {
             unsafe { CecDockUpdate(host.root, value) };
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ptr::null_mut;
+    use windows_sys::Win32::{
+        Foundation::POINT,
+        UI::WindowsAndMessaging::{
+            ChildWindowFromPoint, CreateWindowExW, DestroyWindow, HWND_TOP, WS_CHILD,
+            WS_CLIPCHILDREN, WS_POPUP, WS_VISIBLE,
+        },
+    };
+
+    #[test]
+    fn grip_stays_above_content_after_resize_and_undock() {
+        // A hidden top-level window lets us check Win32 hit testing without
+        // starting WebView2 or requiring the optional workspace DLL on CI.
+        unsafe {
+            let window = |parent, style, x, y, width, height| {
+                let hwnd = CreateWindowExW(
+                    0,
+                    windows_sys::w!("STATIC"),
+                    null_mut(),
+                    style,
+                    x,
+                    y,
+                    width,
+                    height,
+                    parent,
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                );
+                assert!(!hwnd.is_null());
+                hwnd
+            };
+            let root = window(null_mut(), WS_POPUP, 0, 0, 320, 240);
+            let grip = window(root, WS_CHILD | WS_VISIBLE, 8, 4, 58, 40);
+            let web = window(
+                root,
+                WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+                0,
+                0,
+                320,
+                240,
+            );
+            let hit = |x, y| ChildWindowFromPoint(root, POINT { x, y });
+            let full = RECT {
+                left: 0,
+                top: 0,
+                right: 320,
+                bottom: 240,
+            };
+            for top in [0, 48, 0] {
+                SetWindowPos(web, HWND_TOP, 0, 0, 320, 240, SWP_NOACTIVATE);
+                assert_eq!(hit(20, 20), web);
+                place_content(web, RECT { top, ..full });
+                let style = GetWindowLongW(web, GWL_STYLE) as u32;
+                assert_ne!(style & WS_CLIPCHILDREN, 0);
+                assert_ne!(style & WS_CLIPSIBLINGS, 0);
+                assert_eq!(hit(20, 20), grip);
+                assert_eq!(hit(100, 20), if top == 0 { web } else { root });
+                assert_eq!(hit(100, 80), web);
+            }
+            DestroyWindow(root);
+        }
+    }
 }
