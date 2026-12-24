@@ -5,7 +5,7 @@
   import { onMount, onDestroy, untrack } from "svelte";
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
-  import { connectWorkspace } from "../workspace";
+  import { connectWorkspace, showWorkspaceApps } from "../workspace";
   import { fitMainWindow } from "../main-window-fit";
   import Overview from "./Overview.svelte";
   import ApproveModal from "./ApproveModal.svelte";
@@ -120,6 +120,20 @@
     </div>
     <div class="header-actions" data-tauri-drag-region={frame.drag}>
       <div class="tools" inert={!!request || !!store.confirmDialog || !!store.updateRepair}>
+        <button
+          class="btn ghost small header-action workspace-apps"
+          aria-label="Install apps"
+          title="Switch to the Applications drawer in this workspace"
+          onclick={() => void showWorkspaceApps().catch(error => store.notify(String(error)))}
+        >
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <path d="M14 17.5h7m-3.5-3.5v7" />
+          </svg>
+          <span>Install apps</span>
+        </button>
         <button
           class="btn ghost small header-action"
           title="Refresh Toolbox, hardware, and KVMs"
@@ -368,6 +382,7 @@
     letter-spacing: 0.04em;
     color: var(--ink);
   }
+  :global(html:not([data-workspace="grouped"])) .btn.workspace-apps { display: none; }
   .header-action {
     justify-self: end;
   }

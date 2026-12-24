@@ -8,7 +8,7 @@
 #pragma comment(lib,"bcrypt.lib")
 
 namespace {
-bool matches(HANDLE file){
+bool matches(HANDLE file,const char* expected){
     LARGE_INTEGER size{};
     if(!GetFileSizeEx(file,&size)||size.QuadPart<=0||size.QuadPart>8388608)return false;
     BCRYPT_ALG_HANDLE alg=nullptr;
@@ -27,7 +27,7 @@ bool matches(HANDLE file){
     BCryptCloseAlgorithmProvider(alg,0);
     constexpr char digits[]="0123456789abcdef";
     for(int i=0;ok&&i<32;++i)
-        ok=digits[digest[i]>>4]==WORKSPACE_HASH[2*i]&&digits[digest[i]&15]==WORKSPACE_HASH[2*i+1];
+        ok=digits[digest[i]>>4]==expected[2*i]&&digits[digest[i]&15]==expected[2*i+1];
     return ok;
 }
 HMODULE load(){
@@ -39,13 +39,24 @@ HMODULE load(){
         if(!n)return nullptr;
         --n;
     }
-    if(FAILED(StringCchCopyW(path+n+1,32768-n-1,WORKSPACE_PATH)))return nullptr;
-    HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
-                            FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
-    if(file==INVALID_HANDLE_VALUE)return nullptr;
-    HMODULE image=matches(file)?LoadLibraryExW(path,nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32):nullptr;
-    CloseHandle(file);
-    return image; // Window subclasses and callbacks live for the host's lifetime.
+    struct Pin { LPCWSTR path; const char* hash; };
+    constexpr Pin pins[]={{WORKSPACE_PATH,WORKSPACE_HASH},
+                          {PREVIOUS_WORKSPACE_PATH,PREVIOUS_WORKSPACE_HASH}};
+    for(const auto& pin:pins){
+        if(FAILED(StringCchCopyW(path+n+1,32768-n-1,pin.path)))return nullptr;
+        HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                                FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
+        if(file==INVALID_HANDLE_VALUE){
+            const auto error=GetLastError();
+            if(error==ERROR_PATH_NOT_FOUND||error==ERROR_FILE_NOT_FOUND)continue;
+            return nullptr;
+        }
+        // A present image must match its own pin. Never downgrade on a mismatch.
+        HMODULE image=matches(file,pin.hash)?LoadLibraryExW(path,nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32):nullptr;
+        CloseHandle(file);
+        return image;
+    }
+    return nullptr;
 }
 HMODULE workspace(){static const auto image=load();return image;}
 template<class T> T resolve(const char* name){

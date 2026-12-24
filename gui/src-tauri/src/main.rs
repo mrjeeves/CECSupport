@@ -120,6 +120,16 @@ fn workspace_mode(window: tauri::WebviewWindow) -> (&'static str, u32, bool, u32
 }
 
 #[tauri::command]
+fn workspace_show_apps(window: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(cec_desktop_dock)]
+    if window.label() == "main" && dock::show_apps() {
+        return Ok(());
+    }
+    let _ = window;
+    Err("Open Critical Backgrounds or CriticalRGB in this workspace to install apps.".into())
+}
+
+#[tauri::command]
 fn workspace_ready(window: tauri::WebviewWindow) {
     #[cfg(cec_desktop_dock)]
     if window.label() == "main" {
@@ -2903,6 +2913,7 @@ fn run_gui() -> ExitCode {
         })
         .invoke_handler(tauri::generate_handler![
             workspace_mode,
+            workspace_show_apps,
             workspace_ready,
             cec_status,
             cec_online,
