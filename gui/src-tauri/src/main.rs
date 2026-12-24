@@ -147,6 +147,12 @@ mod workspaces;
 /// check is a no-op on a normal install.
 const ALLMYSTUFF_PIN: Option<&str> = option_env!("ALLMYSTUFF_PIN");
 
+// A preview may reuse the installed node. Suppress version reconciliation on
+// every connection, including re-hosting after a service or session change.
+fn node_update_pin() -> Option<&'static str> {
+    ALLMYSTUFF_PIN.filter(|_| cec_support_updater::automatic_updates_allowed())
+}
+
 /// Shared Tauri state: the client's handle to the node, plus the node child we
 /// spawned (if any) so it's killed when the app exits. A reused service node
 /// has no child here and keeps running.
@@ -2068,7 +2074,7 @@ async fn service_install(state: State<'_, AppState>) -> Result<Value, String> {
         .as_mut()
         .is_some_and(NodeChild::is_alive);
     if !own_alive && !NodeClient::probe().await {
-        if let Ok(Some(child)) = ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+        if let Ok(Some(child)) = ensure_node_running_pinned(node_update_pin()).await {
             state.node_child.lock().replace(child);
         }
     }
@@ -2742,7 +2748,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 async fn respawn_and_rehost(app: &tauri::AppHandle, node: &NodeClient) {
     let state = app.state::<AppState>();
     let _handoff = state.service_handoff.lock().await;
-    match ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+    match ensure_node_running_pinned(node_update_pin()).await {
         Ok(Some(child)) => {
             state.node_child.lock().replace(child);
         }
@@ -3082,7 +3088,7 @@ fn run_gui() -> ExitCode {
                 // Upgrade the old service *before* bringing up a temporary GUI
                 // node. Older builds previously did these concurrently, so the
                 // old service, new service, and GUI could fight over one pipe.
-                if migrate_privileged_host {
+                if migrate_privileged_host && cec_support_updater::automatic_updates_allowed() {
                     let migrated =
                         match tokio::task::spawn_blocking(|| service_mutate_blocking("install"))
                             .await
@@ -3117,7 +3123,7 @@ fn run_gui() -> ExitCode {
                 // node, a service node), else spawn a transient one tied to
                 // this app. The pin keeps a reused, not-ours node current to
                 // what CEC needs.
-                match ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+                match ensure_node_running_pinned(node_update_pin()).await {
                     Ok(child) => {
                         if let Some(c) = child {
                             handle.state::<AppState>().node_child.lock().replace(c);
@@ -3232,7 +3238,7 @@ fn run_agent(service: bool) -> ExitCode {
         // with us. This is deliberately mutable: installed AllMyStuff may take
         // the machine socket while the service is running, and a dead fallback
         // must be replaceable if that owner later goes away.
-        let mut child = match ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+        let mut child = match ensure_node_running_pinned(node_update_pin()).await {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("cec-support: couldn't bring up the CEC node: {e:#}");
@@ -3284,7 +3290,7 @@ fn run_agent(service: bool) -> ExitCode {
                 // canonical owner.
                 child.take();
                 wedged_rounds = 0;
-                match ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+                match ensure_node_running_pinned(node_update_pin()).await {
                     Ok(Some(replacement)) => child = Some(replacement),
                     Ok(None) => {}
                     Err(e) => {
@@ -3554,7 +3560,7 @@ fn run_id() -> ExitCode {
         }
     };
     rt.block_on(async {
-        let _child = ensure_node_running_pinned(ALLMYSTUFF_PIN)
+        let _child = ensure_node_running_pinned(node_update_pin())
             .await
             .ok()
             .flatten();

@@ -286,11 +286,22 @@ fn resolve_release_url(au: &AutoUpdateConfig) -> String {
     }
 }
 
-fn env_disabled() -> bool {
-    matches!(
+/// A developer preview can share a profile, service and live AMS node with a
+/// real install. Keep all three out of automatic updates during a test run.
+/// Explicit opt-in is useful for testing the updater in an isolated install.
+pub fn automatic_updates_allowed() -> bool {
+    update_policy(
+        cfg!(debug_assertions),
         std::env::var("CEC_SUPPORT_AUTOUPDATE").ok().as_deref(),
-        Some("0")
     )
+}
+
+fn update_policy(debug: bool, setting: Option<&str>) -> bool {
+    match setting {
+        Some("0") => false,
+        Some("1") => true,
+        _ => !debug,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -309,6 +320,7 @@ pub struct UpdateStatus {
     pub current_version: String,
     pub install_kind: InstallKind,
     pub enabled: bool,
+    pub automatic_repairs: bool,
     pub channel: String,
     pub auto_apply: String,
     pub check_interval_hours: u32,
@@ -543,7 +555,7 @@ fn detect_install_kind_from_path(path_str: &str) -> InstallKind {
 /// pending marker, update only its ProgramData copy, and strand the GUI on the
 /// old build. Service payloads converge through CEC Support's service repair.
 pub fn apply_pending_desktop_if_any(args: &[String]) {
-    if !desktop_invocation_owns_update(args) {
+    if !desktop_invocation_owns_update(args) || !automatic_updates_allowed() {
         return;
     }
     if let Err(error) = update_preferences(None) {
@@ -920,7 +932,7 @@ pub async fn check_now(force: bool) -> Result<CheckOutcome> {
     // A forced check is attended (startup, header Refresh, or Check now).
     // Turning off automatic updates stops the ticker; it must not turn an
     // explicit version check into a cached "disabled" answer.
-    if check_is_disabled(au.enabled, force, env_disabled()) {
+    if check_is_disabled(au.enabled, force, !automatic_updates_allowed()) {
         return Ok(CheckOutcome::Disabled);
     }
     if !force && !is_due(au.check_interval_hours) {
@@ -1079,15 +1091,21 @@ pub fn status() -> Result<UpdateStatus> {
     } else {
         au.stable_url.as_deref().is_some_and(|u| !u.is_empty())
     };
+    let automatic_repairs = automatic_updates_allowed();
     Ok(UpdateStatus {
         current_version: current_version().to_string(),
         install_kind: detect_install_kind(),
-        enabled: au.enabled && !env_disabled(),
+        enabled: au.enabled && automatic_repairs,
+        automatic_repairs,
         channel: au.channel.clone(),
         auto_apply: au.auto_apply.clone(),
         check_interval_hours: au.check_interval_hours,
         last_check_at: last_check_at(),
-        staged_version: staged_version(),
+        staged_version: if automatic_repairs {
+            staged_version()
+        } else {
+            None
+        },
         release_url: resolve_release_url(&au),
         release_url_overridden: overridden,
     })
@@ -1354,6 +1372,17 @@ fn extract_binary(archive: &Path, out_dir: &Path, bin_name: &str) -> Result<Path
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previews_leave_the_install_alone_unless_explicitly_opted_in() {
+        assert!(!update_policy(true, None));
+        assert!(!update_policy(true, Some("unexpected")));
+        assert!(update_policy(true, Some("1")));
+        assert!(update_policy(false, None));
+        for debug in [true, false] {
+            assert!(!update_policy(debug, Some("0")));
+        }
+    }
 
     /// `CEC_SUPPORT_HOME` is process-global; serialize the tests that mutate it
     /// so cargo's parallel runner can't cross their temp dirs.

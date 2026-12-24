@@ -2315,6 +2315,9 @@ class CecStore {
     forceComponent: string | null = null,
   ): Promise<boolean> {
     if (this.demo) return true;
+    // Never promote a preview into the installed service. Wait for an
+    // affirmative policy from this process before unattended repairs.
+    if (!forceComponent && !this.updateInfo?.automatic_repairs) return true;
     if (this.updateRepairPromise) return this.updateRepairPromise;
 
     const run = async (): Promise<boolean> => {
