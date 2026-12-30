@@ -1,6 +1,6 @@
 # Critical Docking System for Windows
 
-This directory contains the Windows x64 source for CDS generation 5. It builds independently of the Support client. Adding this directory does not link a library into Support, change its installer, or enable a new update channel.
+This directory contains the Windows x64 source for the CDS generation 6 review build. It builds independently of the Support client. Adding this directory does not link a library into Support, change its installer, or enable a new update channel.
 
 ## Build
 
@@ -13,7 +13,7 @@ Get-FileHash build/Release/CECWorkspace.dll -Algorithm SHA256
 ctest --test-dir build -C Release --output-on-failure --timeout 120
 ```
 
-The released workspace hash is `431f70f46ef23dc3249335b2e90e7d9868ba04a9aed66f29991827b40a745a02`. A different compiler or Windows SDK can produce a different hash. The build generates `build/pin/Release/WorkspacePin.h` from the result. A local build does not authorize distributing a new hash under an existing generation. Keep the original file bytes, including the line endings of embedded resources and shared update scripts.
+This build changes the workspace DLL. The [generation 5 source](https://github.com/criticalerrorgamesdev/CECSupport/tree/d9e31945fa10941a4bb1764fd10c5e14e28dba86/cec-dock-sdk) reproduces the previous release. The build generates `build/pin/Release/WorkspacePin.h` from the local DLL. The public generation 5 receipt in `package-shared.cjs` intentionally rejects this new image. Distribution requires a matching signed generation 6 receipt. Keep the original file bytes, including line endings of embedded resources and shared update scripts.
 
 The optional tests use hidden Windows fixtures. Run them in an interactive Windows session with access to a private desktop. No installed CEC products are required. The following offline checks use Node.js 24 and its built-in modules.
 
@@ -23,6 +23,14 @@ node marketplace/generate.cjs --check
 node test/workspace-hosts.cjs
 node --test test/catalog.cjs test/marketplace.cjs
 ```
+
+## Shared update indicators
+
+The host that owns an offer publishes its stage and a one-use action token on its window. Each visible frame reads those owners by product ID. The sidebar, compact rail, top tabs, Applications drawer and **Update all** use the same eligibility rules. Selecting another app rebuilds the frame before the switch. The frame does not persist update decisions or run a second feed check.
+
+An installed shortcut can show an offer from a running standalone owner. An installation alone cannot supply an offer. A queued or busy owner shows progress and leaves the actionable count. The batch button appears in the drawer and expanded sidebar when at least two distinct apps can act. Changing the offer, moving its owner to another group or closing it invalidates a pending click. Consent, channel choice and restart checks stay with the owning app.
+
+Run `ctest --test-dir build -C Release -R "tray-(shared-updates|update-all)" --output-on-failure` for the focused regression tests. They use inert callbacks and hidden windows.
 
 ## Review guide
 

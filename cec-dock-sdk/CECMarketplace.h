@@ -64,7 +64,7 @@ struct Tray final:LocalTray {
     int active=-1,hot=0,down=0,keyFocus=1,details=-1,opening=-1;
     static constexpr int closeId=1,layoutId=2,first=3,learn=first+slots,select=learn+slots,update=select+slots;
     static constexpr int show=update+slots,allId=show+slots;
-    Dock::Offers updates;
+    Dock::UpdateFrame updateFrame;
     Dock::Offer heldOffer;
     POINT pressPoint{};
     bool sorting=false;
@@ -148,6 +148,19 @@ struct Tray final:LocalTray {
         }
         return nullptr;
     }
+    void refreshOwners()override{
+        if(!installedHost&&!dock.hiddenTest)return;
+        if(std::none_of(shortcuts.begin(),shortcuts.end(),[](const Shortcut& s){return s.installed;}))return;
+        const auto running=dock.peers(true);
+        for(auto& link:shortcuts)if(link.installed){
+            link.owner=nullptr;
+            for(auto h:running)if(get(h,identity)==link.id&&!get(h,dismissing)){
+                // Never pick an arbitrary instance by desktop Z order.
+                if(link.owner){link.owner=nullptr;break;}
+                link.owner=h;
+            }
+        }
+    }
     void buildShortcuts(){
         shortcuts.clear();
         for(int i:shown){
@@ -157,6 +170,7 @@ struct Tray final:LocalTray {
             auto title=catalogTitle(products[i].id);
             shortcuts.push_back({shortcut+i,products[i].id,title?title:products[i].title,icons[i],installed});
         }
+        refreshOwners();
     }
     void readHidden(){
         for(int i=0;i<count;++i)
@@ -566,7 +580,7 @@ struct Tray final:LocalTray {
             if(active<0)KillTimer(panel,1);
             return;
         }
-        scroll=0;updates.clear();readHidden();refresh(true);requestCatalog();dock.transition(false);
+        scroll=0;updateFrame={};readHidden();refresh(true);requestCatalog();dock.transition(false);
         if(!dock.hiddenTest){
             SetTimer(panel,1,30000,nullptr);previousFocus=GetFocus();
             SetFocus(panel);
@@ -723,26 +737,17 @@ struct Tray final:LocalTray {
     Dock::Offer buttonOffer(int id)const{
         const int i=id-update;
         if(i<0||i>=count||!canSelect(i))return {};
-        // Only compiled product IDs can identify a live update button.
-        if(auto h=live(i))return dock.offerFor(h);
-        for(auto h:dock.peers(true))
-            if(get(h,identity)==products[i].id&&get(h,updating)==staged)return dock.offerFor(h);
-        return {};
+        return updateFrame.find(products[i].id).action;
     }
-    Dock::Offers availableUpdates(const vector<HWND>& running)const{
-        Dock::Offers result;
-        for(int i:shown)if(canSelect(i)){
-            auto h=live(i);
-            if(!h)for(auto peer:running)if(get(peer,identity)==products[i].id&&get(peer,updating)==staged){
-                h=peer;break;
-            }
-            if(h)dock.addOffer(result,dock.offerFor(h));
-        }
-        return result;
+    Dock::Offer currentOffer(int id)const{
+        const int i=id-update;
+        if(i<0||i>=count||!canSelect(i))return {};
+        dock.refreshOwners();
+        return dock.captureUpdates().find(products[i].id).action;
     }
     bool enabled(int id)const{
         if(id==closeId)return true;
-        if(id==allId)return updates.size()>=2;
+        if(id==allId)return updateFrame.actions.size()>=2;
         if(id==layoutId)return dock.shared()&&dock.tabs();
         if(id<first||id>=show+count)return false;
         int index=(id-first)%slots;
@@ -849,19 +854,21 @@ struct Tray final:LocalTray {
             for(int i:shown)if(canSelect(i))ids.push_back(products[i].id);
             dock.moveApp(ids,products[id-select].id,products[to].id);
         }else if(hit(p)==id){
-            if(id>=update&&id<show)dock.releaseOffer(held,buttonOffer(id));
+            if(id>=update&&id<show)dock.releaseOffer(held,currentOffer(id));
             else action(id);
         }
     }
     void action(int id){
         if(!enabled(id))return;
         if(id==closeId)toggle();
-        else if(id==allId)dock.releaseAll(updates,availableUpdates(dock.peers(true)));
+        else if(id==allId){
+            refreshOwners();
+            dock.releaseAll(updateFrame.actions,dock.captureUpdates().actions);
+        }
         else if(id==layoutId){toggle();if(!dock.hiddenTest)dock.menu(true);}
         else if(id>=show){setHidden(id-show,false);keyFocus=closeId;}
         else if(id>=update){
-            auto current=buttonOffer(id);
-            dock.releaseOffer(current,current);
+            dock.releaseOffer(buttonOffer(id),currentOffer(id));
         }
         else if(id>=select)activate(id-select);
         else if(id>=learn){details=details==id-learn?-1:id-learn;keyFocus=id;revealFocus();InvalidateRect(panel,nullptr,FALSE);}
@@ -885,7 +892,10 @@ struct Tray final:LocalTray {
             if(t.dock.frameHit(p))return HTTRANSPARENT;
             return HTCLIENT;}
         case WM_TIMER:if(w==3)t.awaitWindow();else if(w==2)t.poll();
-            else if(w==1&&t.open){t.refresh();t.requestCatalog();}return 0;
+            else if(w==1&&t.open){
+                t.refresh();t.requestCatalog();
+                if(!t.down&&t.dock.staleUpdates(t.updateFrame))InvalidateRect(t.panel,nullptr,FALSE);
+            }return 0;
         case WM_SIZE:t.scrollBy(0);break;
         case WM_MOUSEWHEEL:t.scrollBy(-GET_WHEEL_DELTA_WPARAM(w)*72/WHEEL_DELTA);return 0;
         case WM_PRINTCLIENT:t.paint((HDC)w);return 0;
@@ -933,9 +943,8 @@ inline void Tray::paint(HDC dc){
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     int w=span(),h=int(r.bottom/dock.scale);
     // Query visual state only. An installed product by itself is not an offer.
-    const auto running=dock.peers(true);
     if(!down){
-        updates=availableUpdates(running);
+        updateFrame=dock.captureUpdates();
         if(!enabled(allId)&&keyFocus==allId)keyFocus=closeId;
         scroll=std::min(scroll,maxScroll());
     }
@@ -976,7 +985,7 @@ inline void Tray::paint(HDC dc){
         line(g,ice,float(mid+i+2),float(y-4),float(mid+i-2),float(y),1.6f);
         line(g,ice,float(mid+i+2),float(y+4),float(mid+i-2),float(y),1.6f);
     }
-    if(enabled(allId))batchButton(g,dock.faces.get(),w,offset+48,int(updates.size()),
+    if(enabled(allId))batchButton(g,dock.faces.get(),w,offset+48,int(updateFrame.actions.size()),
         hot==allId||(GetFocus()==panel&&keyFocus==allId),down==allId&&hot==allId);
     g.SetClip(Rect(0,listTop()-2,w,std::max(0,h-listTop()+2)));
     auto paintOrder=shown;
@@ -1028,12 +1037,9 @@ inline void Tray::paint(HDC dc){
                 label(meta->title.substr(0,1),19,cy,28,ice,15,true,true);
             }else productMark(g,app,19,cy,ready);
         }
-        bool waiting=ready&&std::any_of(running.begin(),running.end(),[&](HWND window){
-            return get(window,identity)==app&&get(window,queuedAt);
-        });
-        bool offered=ready&&std::any_of(running.begin(),running.end(),[&](HWND window){
-            return get(window,identity)==app&&get(window,updating)==staged;
-        });
+        const auto item=updateFrame.find(app);
+        const bool waiting=ready&&item.stage!=idle&&item.stage!=staged;
+        const bool offered=ready&&bool(item.action);
         const int arrowX=w-27;
         const int labelEnd=offered?arrowX-16:enabled(show+i)?w-70:w-10;
         if(enabled(show+i))control(show+i,L"Show",w-66,rowTop+7,56);

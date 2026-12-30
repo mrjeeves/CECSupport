@@ -20,7 +20,7 @@ static int updateAllCases(){
             if(output)CHECK(bmp.Save(output,&png)==Ok);
             return 0;
         };
-        auto offers=[&](){return int(drawer?t.updates.size():c->sideOffers.size());};
+        auto offers=[&](){return int(drawer?t.updateFrame.actions.size():c->sideOffers.size());};
         auto point=[&](){return POINT{c->px(70),c->px((drawer?t.head()+48:c->header+c->headingHeight())+17)};};
         auto hit=[&](){return drawer?t.hit(point()):c->partAt(point());};
         auto press=[&](){if(drawer)t.beginPress(point());else c->beginPress(hit(),point());};

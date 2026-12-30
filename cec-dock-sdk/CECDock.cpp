@@ -29,7 +29,7 @@
 #ifdef CEC_SHARED_WORKSPACE
 // Monotonic across released workspace images, independent of host versions.
 // MSI registration and the generated connector pin both use this exact value.
-extern "C" __declspec(dllexport) const char CecWorkspaceGeneration[]="CEC.Workspace.1.Generation.5;";
+extern "C" __declspec(dllexport) const char CecWorkspaceGeneration[]="CEC.Workspace.1.Generation.6;";
 #endif
 
 // All hosts use the Backgrounds header geometry, in physical pixels. Measure
@@ -210,9 +210,10 @@ static wstring layoutPath(bool test,UINT_PTR domain){
 // Non-window rows never participate in selection, tearing, saving or recovery.
 constexpr int shortcut=10,downloadShortcut=55;
 namespace style { constexpr int brandedWidth=66; }
-struct Shortcut {int part; DWORD id; wstring label; AppIcon icon; bool installed;};
+struct Shortcut {int part; DWORD id; wstring label; AppIcon icon; bool installed; HWND owner=nullptr;};
 struct LocalTray {
     vector<Shortcut> shortcuts;
+    virtual void refreshOwners()=0;
     virtual void prepareSwitch()=0;
     virtual void syncSidebar(bool force=false)=0;
     virtual void shortcutAction(int part,bool hide)=0;
@@ -279,8 +280,11 @@ struct Dock {
     struct Offer {
         HWND window=nullptr;
         ULONG_PTR key=0;
+        // A still-valid offer moved to a different workspace must not
+        // inherit a click from the old layout.
+        ULONG_PTR ownerGroup=window?get(window,group):0;
         explicit operator bool()const{return window&&key;}
-        bool matches(Offer b)const{return key&&window==b.window&&key==b.key;}
+        bool matches(Offer b)const{return key&&window==b.window&&key==b.key&&ownerGroup==b.ownerGroup;}
     };
     OfferHandler onOffer=nullptr;
     Offer heldOffer,queuedOffer;
@@ -291,25 +295,67 @@ struct Dock {
         return std::any_of(pendingClicks.begin(),pendingClicks.end(),
             [&](const Click& c){return c.offer.matches(offer)&&c.until>=GetTickCount64();});
     }
-    Offer offerFor(HWND h)const{
-        if(!member(h)||get(h,updating)!=staged||get(h,queuedAt)||handoff)return {};
-        return {h,get(h,offerKey)};
-    }
-    // Freeze the painted list through capture. A newer offer (even for the
-    // same app) must never inherit a press on a previous set of releases.
+    // The owning windows are the shared state. A frame is a read-only view
+    // of those properties, never a second host's cached update decision.
     using Offers=vector<Offer>;
+    struct UpdateItem {
+        DWORD id=0;
+        HWND owner=nullptr;
+        UINT stage=idle;
+        Offer action;
+    };
+    struct UpdateFrame {
+        vector<UpdateItem> items;
+        Offers actions;
+        UpdateItem find(DWORD id)const{
+            for(const auto& item:items)if(item.id==id)return item;
+            return {};
+        }
+    };
+    UpdateFrame navFrame;
     Offers sideOffers;
-    void addOffer(Offers& list,Offer o)const{
-        if(!o||get(o.window,dispatchUntil)>GetTickCount64()||get(o.window,dismissing))return;
-        const auto id=get(o.window,identity);
-        if(id&&std::none_of(list.begin(),list.end(),[&](Offer item){return get(item.window,identity)==id;}))
-            list.push_back(o);
+    static bool updateProduct(DWORD id);
+    UpdateItem readUpdate(DWORD id,HWND h)const{
+        if(!id||!member(h)||get(h,identity)!=id||get(h,dismissing))return {};
+        const auto key=get(h,offerKey);
+        const auto stage=get(h,updating);
+        if(stage>restarting)return {};
+        UpdateItem item{id,h,UINT(stage),{}};
+        if(stage==staged){
+            if(get(h,queuedAt)||get(h,dispatchUntil)>GetTickCount64())item.stage=downloading;
+            else if(!handoff&&key&&updateProduct(id)&&get(h,offerKey)==key)item.action={h,key};
+            else item.stage=idle;
+        }
+        return item;
     }
-    Offers sidebarUpdates()const{
-        Offers result;
-        if(shared()&&!tabs()&&!marketOpen()&&*heading())
-            for(int i=0;i<int(rows.size());++i)addOffer(result,rowOffer(arrowPart(i)));
-        return result;
+    Offer offerFor(HWND h)const{
+        return readUpdate(DWORD(get(h,identity)),h).action;
+    }
+    // Refresh shortcut owners on state changes and again before dispatch.
+    void refreshOwners(){
+        if(tray)tray->refreshOwners();
+    }
+    UpdateFrame captureUpdates()const;
+    // Recover when a peer exits without posting its last state change.
+    // Use the existing visible-host health tick. No extra polling worker.
+    bool staleUpdates(const UpdateFrame& shown)const{
+        for(const auto& item:shown.items){
+            if(!item.owner)continue;
+            auto current=readUpdate(item.id,item.owner);
+            if(current.stage!=item.stage||current.action.key!=item.action.key||
+               current.action.ownerGroup!=item.action.ownerGroup)return true;
+        }
+        return false;
+    }
+    void refreshNavigationUpdates(){
+        if(pressed&&pressed!=divider)return;
+        navFrame=shared()?captureUpdates():UpdateFrame{};
+        sideOffers=shared()&&!tabs()&&!marketOpen()&&*heading()?navFrame.actions:Offers{};
+    }
+    Offers sidebarUpdates(){
+        if(!shared()||tabs()||marketOpen()||!*heading())return {};
+        refreshOwners();
+        return captureUpdates().actions;
     }
     void releaseAll(const Offers& shown,const Offers& current){
         if(shown.size()<2||get(root,dismissing))return;
@@ -409,7 +455,7 @@ struct Dock {
     bool placeholder(const Row& r)const{return reserved(r.id)!=nullptr;}
     UINT phase(const Row& r)const{
         if(placeholder(r))return restarting;
-        return get(r.root,queuedAt)?UINT(downloading):UINT(get(r.root,updating));
+        return readUpdate(r.id,r.root).stage;
     }
     bool covered()const{return showingSlot()||(shared()&&get(root,updating)>=verifying);}
     int coverPressed=0;
@@ -577,6 +623,7 @@ struct Dock {
         }
         restoring=false;
         reconcile();notify();
+        if(get(root,updating))showOfferState();
         if(tray)tray->openGroup();
     }
     bool hiddenTest=false,changing=false,removed=false,moving=false,ready=false;
@@ -1048,6 +1095,7 @@ struct Dock {
             readOrder();
             collect(false);
             if(tray)tray->prepareSwitch();
+            refreshNavigationUpdates();
         }
         else setGroupedFrame(true);
         if(superseded())return;
@@ -1273,11 +1321,9 @@ struct Dock {
     }
     int rowCenter(int i)const{return foldHeight()+i*rowStep()+rowStep()/2;}
     // Negative parts are buttons, never draggable row entries.
-    static int arrowPart(int index){return -1-index;}
+    static int arrowPart(DWORD id){return -int(id);}
     Offer rowOffer(int part)const{
-        const int i=-1-part;
-        return i>=0&&i<int(rows.size())&&!placeholder(rows[i])&&same(rows[i].root)?
-            offerFor(rows[i].root):Offer{};
+        return part<0?navFrame.find(DWORD(-part)).action:Offer{};
     }
     POINT arrowCenter(int i)const{
         const int margin=2+railGap()*7/10,w=inset-2*margin;
@@ -1290,11 +1336,11 @@ struct Dock {
         const int i=(y-foldHeight())/rowStep();
         auto lane=sideLane();
         int index=i-sideBase();
-        if(index<0||index>=int(lane.size())||lane[index].link)return 0;
+        if(index<0||index>=int(lane.size()))return 0;
         const auto center=arrowCenter(i);
         const int radius=inset<120?9:15;
         if(abs(x-center.x)>radius||abs(y-center.y)>radius)return 0;
-        int action=arrowPart(lane[index].part-entry);
+        int action=arrowPart(lane[index].id);
         return rowOffer(action)?action:0;
     }
     // One position for both painting and hit testing. Keep the resize gutter clear.
@@ -1343,7 +1389,8 @@ struct Dock {
             int index=sideCount()+(x-66)/tabWidth();
             int w=tabWidth()-2,offset=(x-66)%tabWidth();
             int arrow=w<105?w/2+8:w-18;
-            if(abs(offset-arrow)<=10&&abs(y-(w<105?35:27))<=10&&rowOffer(arrowPart(index)))return arrowPart(index);
+            int action=arrowPart(rows[index].id);
+            if(abs(offset-arrow)<=10&&abs(y-(w<105?35:27))<=10&&rowOffer(action))return action;
             return entry+index;
         }
         return 0;
@@ -1847,7 +1894,13 @@ struct Dock {
         repaint();
         if(cancel||split)return;
         if(id>=shortcut&&!matchesPress(map))return;
-        if(id<0){if(id==up&&!drag)releaseOffer(held,rowOffer(up));return;}
+        if(id<0){
+            if(id==up&&!drag){
+                refreshOwners();
+                releaseOffer(held,captureUpdates().find(DWORD(-up)).action);
+            }
+            return;
+        }
         if(!drag){if(id==up)click(id);return;}
         if(rail){commitRail(id,drop);return;}
         if(id>=entry){if(transferRow)transfer(app,drop,dropTop);else commitOrder(app,drop);return;}
@@ -1913,7 +1966,7 @@ void Dock::updateStage(UINT stage){
     cancelOfferWait();
     // A completed recheck may replace the version without changing the icon.
     if(get(root,updating)==stage){
-        if(stage==staged&&onOffer)put(root,offerKey,fresh());
+        if(stage==staged&&onOffer){put(root,offerKey,fresh());showOfferState();}
         return;
     }
     put(root,offerKey,stage==staged&&onOffer?fresh():0);
@@ -1926,9 +1979,9 @@ void Dock::updateStage(UINT stage){
     }
     // An open Applications drawer can also show a live standalone app.
     // Refresh its actions without sharing restart slots across groups.
-    for(auto h:peers(stage!=restarting)){
+    for(auto h:peers(true)){
         if(h==root)continue;
-        if(stage==restarting){
+        if(stage==restarting&&same(h)){
             // An accepted installer handoff is the only operation that can
             // retain an absent member. A crash or ordinary close is unchanged.
             DWORD_PTR ignored=0;
@@ -2040,6 +2093,31 @@ constexpr Product products[]={
 };
 }
 #endif
+bool Dock::updateProduct(DWORD id){
+#if __has_include("CECProducts.inc")
+    for(const auto& product:market::products)if(product.id==id)return product.upgrade!=nullptr;
+#endif
+    return false;
+}
+// Drawer, sidebar, compact rail and top tabs all use the same owner
+// selection. Resolve by product ID, never by the current row position.
+// Owner discovery happens on inventory or offer changes, never per paint.
+Dock::UpdateFrame Dock::captureUpdates()const{
+    UpdateFrame frame;
+    auto add=[&](DWORD id,HWND h,bool local){
+        if(!id||frame.find(id).id)return;
+        UpdateItem item{id,nullptr,idle,{}};
+        if(reserved(id))item.stage=restarting;
+        else if(h&&(!local||same(h)))item=readUpdate(id,h);
+        if(!item.id)return;
+        frame.items.push_back(item);
+        if(item.action)frame.actions.push_back(item.action);
+    };
+    for(const auto& row:rows)add(row.id,row.root,true);
+    if(tray)for(const auto& link:tray->shortcuts)
+        if(link.installed&&link.owner)add(link.id,link.owner,false);
+    return frame;
+}
 namespace style {
 const Color white(247,246,255),soft(189,187,211),faint(150,149,181),
     ice(105,229,255),pink(255,26,147),edge(54,53,79),air(0,0,0,0);
@@ -2510,6 +2588,7 @@ void Dock::paint(HWND h,HDC dc){
         fmt.SetTrimming(StringTrimmingEllipsisCharacter);
         g.DrawString(s.c_str(),-1,font.GetLastStatus()==Ok?&font:&fallback,RectF(REAL(x),REAL(y-16),REAL(limit),32),&fmt,&b);
     };
+    refreshNavigationUpdates();
     bool side=shared()&&!tabs();
     auto down=[&](int id){return pressed==id&&hot==id&&!moving;};
     if(!shared()){
@@ -2555,7 +2634,6 @@ void Dock::paint(HWND h,HDC dc){
         wallpaper(g,w,z,sideCount());
         blendEdge(g,w,z,frameBody);
         if(!mixed())frameJoin(g,int(r.right),headerPixels);
-        if(!pressed||pressed==divider)sideOffers=sidebarUpdates();
         if(*heading())text(heading(),12,26,inset-61,white,21,1);
         if(sideOffers.size()>=2)batchButton(g,faces.get(),w,headingHeight(),int(sideOffers.size()),hot==updateAll,down(updateAll));
         int x=std::max(inset/2,inset-33),y=headingHeight()/2+down(fold),d=(pressed==divider?inset==railWidth:compact()||marketOpen())?1:-1;
@@ -2649,12 +2727,13 @@ void Dock::paint(HWND h,HDC dc){
                 DrawIconEx(dest,px(ix),px(mid-sz/2+(side?header:0)),row.icon.get(),px(sz),px(sz),0,nullptr,DI_NORMAL);
                 g.ReleaseHDC(dest);
             }else if(link)productMark(g,link->id,ix,mid,true);
-            const UINT stage=link?0:phase(row);
+            const auto item=navFrame.find(row.id);
+            const UINT stage=(link||item.owner==row.root||placeholder(row))?item.stage:UINT(idle);
             const int arrowX=x+w-18;
             if(stage==staged){
                 if(side){
                     auto at=arrowCenter(base+i);
-                    int arrow=arrowPart(part-entry);
+                    int arrow=arrowPart(row.id);
                     readyArrow(g,at.x,at.y+shift+down(part),iconOnly,picked<0&&hot==arrow,down(arrow));
                 }else if(iconOnly)readyArrow(g,ix+sz-4,mid+sz/2-4,true);
                 else readyArrow(g,arrowX,mid);
@@ -2760,6 +2839,8 @@ LRESULT CALLBACK Dock::child(HWND h,UINT m,WPARAM w,LPARAM l){
             if(a.slot.id&&(GetTickCount64()>=a.slot.until||std::any_of(a.additional.begin(),a.additional.end(),
                 [](const Slot& s){return GetTickCount64()>=s.until;}))){a.reconcile();return 0;}
             if(a.shared()&&!get(a.root,parked)&&!a.hasNavigation(a.root))a.transition(false);
+            if(!a.pressed&&!get(a.root,parked)&&!IsIconic(a.root)&&a.staleUpdates(a.navFrame))
+                a.refreshDial();
             bool lost=a.pendingOwner!=nullptr;
             // The selected app can lose its controls after a successful
             // handoff without sending us another workspace notification.
@@ -2971,6 +3052,7 @@ LRESULT CALLBACK Dock::parent(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             a.refreshOrder();return 0;
         }
         if(w==3){
+            if(!get(h,parked))a.refreshOwners();
             a.refreshDial();
             if(a.marketOpen())InvalidateRect(a.tray->panel,nullptr,FALSE);
             return 0;
@@ -3024,6 +3106,7 @@ LRESULT CALLBACK Dock::parent(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             if(a.caption||a.pressed)a.finish(true);
             if(a.floating.source)a.endFloat(false);
             a.remember();a.notify();put(h,mark,0);a.restoring=true;
+            if(get(h,updating))a.showOfferState();
             KillTimer(a.bar,health);
         }
         else if(w&&a.restoring)PostMessageW(h,changed,2,0);
@@ -3066,6 +3149,7 @@ bool Dock::attach(HWND win,DWORD id,UINT_PTR test){
 void Dock::remove(){
     if(removed)return;
     remember();
+    const bool hadUpdate=get(root,updating)!=idle;
     removed=true;
     cancelOfferWait();
     tray.reset();
@@ -3075,8 +3159,10 @@ void Dock::remove(){
     restoreOpacity();
     put(root,tearing,0);
     put(root,offerKey,0);
+    put(root,updating,0);
     clearGroup();put(root,mark,0);put(root,identity,0);put(root,brand,0);
     for(HWND h:old)if(h!=root&&member(h))PostMessageW(h,changed,0,0);
+    if(hadUpdate)for(auto peer:peers(true))if(peer!=root)PostMessageW(peer,changed,3,0);
     if(IsWindow(cover))DestroyWindow(cover);
     if(IsWindow(bar))DestroyWindow(bar);
     faces.reset();

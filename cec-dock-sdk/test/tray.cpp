@@ -233,6 +233,7 @@ static int queueCases(){
     return 0;
 }
 #include "update-all.h"
+#include "shared-updates.h"
 // A parked process may have last polled before a different set of apps
 // was installed. Observe its state immediately, before pumping any timers.
 static int inventoryCases(){
@@ -291,6 +292,7 @@ static int inventoryCases(){
 int main(int argc,char** argv){
     CHECK(!checkMetrics());
     if(argc==2&&std::string(argv[1])=="--inventory")return inventoryCases();
+    if(argc==2&&std::string(argv[1])=="--shared-updates")return sharedUpdates();
     if(argc==2&&std::string(argv[1])=="--update-all")return updateAllCases();
     if(argc==2&&std::string(argv[1])=="--isolated-placement")return isolatedPlacement();
     if(argc==2&&std::string(argv[1])=="--flash"){flashOnly=true;return isolatedPlacement();}
