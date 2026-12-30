@@ -1,0 +1,29 @@
+{
+  "schema": "cec-apps-v1",
+  "apps": [
+    {
+      "key": "criticalrgb",
+      "title": "CriticalRGB",
+      "page": "critical-rgb",
+      "about": "Build a 3D preview of your PC, map lights to devices and try lighting effects before saving a profile."
+    },
+    {
+      "key": "drift",
+      "title": "Critical Backgrounds",
+      "page": "critical-backgrounds",
+      "about": "Choose a different live wallpaper for each display. Pause playback during games or when a window covers the screen."
+    },
+    {
+      "key": "allmystuff",
+      "title": "AllMyStuff",
+      "page": "allmystuff",
+      "about": "Manage your computers and access your files remotely. See supported platforms and downloads on the CEC site."
+    },
+    {
+      "key": "support",
+      "title": "CEC Support",
+      "page": "cec-support",
+      "about": "Get remote help from a CEC technician. Review the requested access before you approve a support session."
+    }
+  ]
+}
