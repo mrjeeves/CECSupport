@@ -15,7 +15,7 @@ export const app = {
   get refreshing() { return refreshing; },
   // AMS calls this from its caption button. Refresh just this webview so
   // a performance refresh cannot interrupt an active support connection.
-  async restartNetwork() {
+  async restartNetwork(_allWindows = false) {
     if (refreshing) return;
     refreshing = true;
     try {

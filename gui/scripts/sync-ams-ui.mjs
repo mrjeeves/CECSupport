@@ -90,7 +90,8 @@ const hostOverrides = {
   ],
 };
 const frontend = [
-  "window-frame.svelte.ts", "window-refresh.ts", "ui/WindowBar.svelte", "ui/WindowControls.svelte",
+  "window-frame.svelte.ts", "window-refresh.ts", "window-close.ts", "app-icon-format.ts",
+  "ui/WindowBar.svelte", "ui/WindowControls.svelte",
   "ui/WindowIcon.svelte", "ui/tasks/AppIcon.svelte", "fleet-apps.ts", "ui/RefreshButton.svelte",
   "performance.ts", "performance-monitor.svelte.ts", "performance-settings.svelte.ts",
   "toolbox-alerts.svelte.ts", "toolbox-status.ts", "toolbox-progress.ts", "types.ts", "device-map.ts",

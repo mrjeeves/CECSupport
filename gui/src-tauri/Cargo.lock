@@ -101,8 +101,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-bridge"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "allmystuff-graph",
  "allmystuff-inventory",
@@ -111,8 +111,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-cec-consent"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "allmystuff-cec-protocol",
  "serde",
@@ -122,8 +122,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-cec-protocol"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "serde",
  "serde_json",
@@ -132,8 +132,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-graph"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "serde",
  "serde_json",
@@ -142,8 +142,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-inventory"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "serde",
  "serde_json",
@@ -154,7 +154,7 @@ dependencies = [
 [[package]]
 name = "allmystuff-lan"
 version = "0.1.0"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "allmystuff-protocol",
  "anyhow",
@@ -174,8 +174,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-node"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "allmystuff-bridge",
  "allmystuff-cec-consent",
@@ -247,8 +247,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-peer"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "allmystuff-graph",
  "base64 0.22.1",
@@ -260,12 +260,12 @@ dependencies = [
 [[package]]
 name = "allmystuff-pixels"
 version = "0.1.0"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 
 [[package]]
 name = "allmystuff-protocol"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "allmystuff-graph",
  "dirs 5.0.1",
@@ -275,8 +275,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-session"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "allmystuff-graph",
  "allmystuff-protocol",
@@ -287,8 +287,8 @@ dependencies = [
 
 [[package]]
 name = "allmystuff-updater"
-version = "0.6.10"
-source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.10#a515b7bdd031a5878ad43c1fecccd8ea073b7c83"
+version = "0.6.28"
+source = "git+https://github.com/mrjeeves/AllMyStuff?tag=v0.6.28#3d34c6aea8e8c89c01c4f3fa9bc3bfd19403dd78"
 dependencies = [
  "dirs 5.0.1",
  "flate2",
@@ -4194,8 +4194,8 @@ dependencies = [
 
 [[package]]
 name = "myownmesh-protocol"
-version = "0.4.11"
-source = "git+https://github.com/mrjeeves/MyOwnMesh?tag=v0.4.11#b4137028e1c8bb89eacf6127567ff550814fbaa5"
+version = "0.4.13"
+source = "git+https://github.com/mrjeeves/MyOwnMesh?tag=v0.4.13#d57df8ed62d472b3858dec278bb45c0dc0bf6cd9"
 dependencies = [
  "bytes",
  "data-encoding",
@@ -4207,12 +4207,13 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "thiserror 1.0.69",
+ "web-time",
 ]
 
 [[package]]
 name = "myownmesh-signaling"
-version = "0.4.11"
-source = "git+https://github.com/mrjeeves/MyOwnMesh?tag=v0.4.11#b4137028e1c8bb89eacf6127567ff550814fbaa5"
+version = "0.4.13"
+source = "git+https://github.com/mrjeeves/MyOwnMesh?tag=v0.4.13#d57df8ed62d472b3858dec278bb45c0dc0bf6cd9"
 dependencies = [
  "async-trait",
  "bytes",

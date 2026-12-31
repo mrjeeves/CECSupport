@@ -64,7 +64,7 @@ connected, revoke, maintenance tools, updates, and autostart.
 
 ## Hybrid post-quantum key exchange
 
-This branch uses [AllMyStuff v0.6.10](https://github.com/mrjeeves/AllMyStuff/tree/v0.6.10)
+This branch uses [AllMyStuff v0.6.28](https://github.com/mrjeeves/AllMyStuff/tree/v0.6.28)
 and [MyOwnMesh v0.4.13](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.13).
 On compatible desktop connections, MyOwnMesh combines X25519 and ML-KEM-768
 in a TLS 1.3 handshake on the ordered WebRTC data channel. This helps protect
