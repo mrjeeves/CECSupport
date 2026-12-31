@@ -39,5 +39,21 @@ Run `ctest --test-dir build -C Release -R "tray-(shared-updates|update-all)" --o
 - [workspace-hosts.cjs](workspace-hosts.cjs) defines the workspace-only IDs. Support uses ID 4 for the main window. Technician sessions, customer approvals, Toolbox and Performance windows remain independent. Support owns its update, consent and restart behavior.
 - A participating host calls `CecDockAttach` before showing the main window. On every layout change, read `CecDockArea` in physical pixels. Apply both the left and top offsets when both strips are present. Use the remaining rectangle for content. The header and footer helpers take the current DPI. Keep the standalone layout available if attachment fails.
 - [CECMarketplace.h](CECMarketplace.h) and [CECCatalog.h](CECCatalog.h) separate display data from installer bindings. [CECProducts.inc](CECProducts.inc) is generated from the [registered product list](marketplace/feed.cjs). Support has no entry in that installer list.
+
+### Embedded Support host
+
+Windows x64 Support can pin this directory as a Cargo build dependency.
+`cec_dock_sdk::compile_support()` links the frame and returns the resource
+script for Tauri. Only this build enables `CEC_EMBEDDED_SUPPORT`. The main
+window attaches as ID 4 and calls `CecMarketplaceAttach`. This gives Support
+the Applications drawer without registering it as an MSI or binding its updater.
+The shared DLL, its receipt and the other hosts retain their existing behavior.
+
+Install starts the same Support executable with `prepare-workspace-setup`
+and a registered product key. The host runs the embedded `drawer.cjs` over
+stdin with the pinned Node runtime and forwards its progress. The existing
+signed feed, setup checks, package lock and visible Windows setup still apply.
+The helper cannot select a URL or launch setup. The hidden `support-drawer`
+test simulates requests in five layouts without installing software.
 - [package-shared.cjs](package-shared.cjs), [update-client.cjs](update-client.cjs) and [marketplace](marketplace/) contain the shared packaging and updater code for registered suite apps. The signature and verification key are public. This source distribution contains no signing keys, runtime binaries or published installers.
 - [settings](settings/) contains the common styles. The workspace embeds the resources in [fonts](fonts/). The three font files are distributed with their [SIL Open Font License](fonts/FONT-LICENSE.txt).

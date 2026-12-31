@@ -12,6 +12,9 @@
 namespace cec::market {
 namespace fs=std::filesystem;
 constexpr int count=int(std::size(products));
+// Support can host the drawer without becoming an MSI product, taking an
+// update channel, or granting its peers permission to start a setup.
+constexpr DWORD supportHost=4;
 enum class State {available,installed,unknown,checking,downloading,verifying,setup,failed};
 struct RowState { State state=State::available; wstring error; };
 static State inventory(const Product& p){
@@ -123,6 +126,9 @@ struct Tray final:LocalTray {
     Resource process,pipe,guard,package;
     HWND previousFocus=nullptr;
     fs::path local,base;
+#ifdef CEC_EMBEDDED_SUPPORT
+    fs::path supportWorker;
+#endif
     std::string pending,digest;
     wstring verified;
     bool installedHost=false;
@@ -304,6 +310,16 @@ struct Tray final:LocalTray {
                 local=raw;CoTaskMemFree(raw);
                 wchar_t path[32768]{};
                 DWORD n=GetModuleFileNameW(nullptr,path,32768);
+#ifdef CEC_EMBEDDED_SUPPORT
+                // The helper is part of this executable. Never resolve it from
+                // a sibling app, the current directory, or a peer window.
+                if(dock.appId==supportHost&&n&&n<32768&&
+                   !_wcsicmp(fs::path(path).filename().c_str(),L"cec-support.exe")){
+                    supportWorker=path;
+                    base=supportWorker.parent_path();
+                    installedHost=!_wcsicmp(base.c_str(),(local/L"CEC Support").c_str());
+                }
+#endif
                 for(auto& p:products)if(p.id==dock.appId&&n&&n<32768){
                     base=local/p.prefix;
                     installedHost=!_wcsicmp(path,(base/p.exe).c_str());
@@ -619,6 +635,12 @@ struct Tray final:LocalTray {
         auto helper=(dock.appId==2?base:base/L"marketplace")/L"updater.cjs";
 #endif
         wstring cmd=L"\""+exe.wstring()+L"\" \""+helper.wstring()+L"\" marketplace-setup "+p.key;
+#ifdef CEC_EMBEDDED_SUPPORT
+        if(dock.appId==supportHost){
+            exe=supportWorker;
+            cmd=L"\""+exe.wstring()+L"\" prepare-workspace-setup "+p.key;
+        }
+#endif
         PROCESS_INFORMATION pi{};
         bool ok=UpdateProcThreadAttribute(si.lpAttributeList,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                     handles,sizeof(handles),nullptr,nullptr)&&
@@ -725,9 +747,15 @@ struct Tray final:LocalTray {
         rows[active].state=State::setup;
         InvalidateRect(panel,nullptr,FALSE);
     }
+    bool hasWorker()const{
+#ifdef CEC_EMBEDDED_SUPPORT
+        if(dock.appId==supportHost)return !supportWorker.empty();
+#endif
+        return installedHost;
+    }
     bool canInstall(int i)const{
         return i>=0&&i<count&&products[i].upgrade&&products[i].id!=dock.appId&&!live(i)&&
-            !dock.reserved(products[i].id)&&active<0&&pendingSetup<0&&opening<0&&(installedHost||dock.hiddenTest)&&
+            !dock.reserved(products[i].id)&&active<0&&pendingSetup<0&&opening<0&&(hasWorker()||dock.hiddenTest)&&
             (rows[i].state==State::available||rows[i].state==State::failed);
     }
     bool canSelect(int i)const{
@@ -1096,7 +1124,12 @@ extern "C" __declspec(dllexport) BOOL WINAPI CecMarketplaceAttach(HWND root){
     auto d=attachedDock(root);
     if(!d||d->removed||GetWindowThreadProcessId(root,nullptr)!=GetCurrentThreadId())return FALSE;
     if(d->tray)return TRUE;
-    for(const auto& p:cec::market::products)if(p.id==d->appId){
+    bool supported=false;
+    for(const auto& p:cec::market::products)if(p.id==d->appId)supported=true;
+#ifdef CEC_EMBEDDED_SUPPORT
+    if(d->appId==cec::market::supportHost)supported=true;
+#endif
+    if(supported){
         auto tray=std::make_unique<cec::market::Tray>(*d);
         if(!tray->init())return FALSE;
         tray->syncSidebar();tray->requestCatalog();

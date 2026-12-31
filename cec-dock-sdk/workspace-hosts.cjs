@@ -50,9 +50,17 @@ function verifySource(key, root, dll) {
   assert.equal(Number(adapter.match(/const PRODUCT_ID:\s*u32\s*=\s*(\d+);/)?.[1]), h.id);
   assert.deepEqual([...adapter.matchAll(/get_webview_window\("([^"]+)"\)/g)].map(m => m[1]), ['main']);
   assert.match(adapter, /CecDockAttach\(root\.0, PRODUCT_ID\)/);
-  assert.doesNotMatch(adapter, /CecMarketplaceAttach|CecDockBindOffer/);
+  assert.doesNotMatch(adapter, /CecDockBindOffer/);
   const updater = fs.readFileSync(path.join(root, 'crates', h.updater, 'src', 'lib.rs'), 'utf8');
   assert(updater.includes('https://api.github.com/repos/' + h.repository + '/releases/latest'));
+  if (key === 'support' && adapter.includes('CecMarketplaceAttach')) {
+    assert.match(adapter, /CecMarketplaceAttach\(root\.0\)/);
+    assert.match(read('build.rs'), /cec_dock_sdk::compile_support\(\)/);
+    const rev = cargo.match(/^cec-dock-sdk = \{ git = "https:\/\/github\.com\/mrjeeves\/CECSupport", rev = "([0-9a-f]{40})" \}/m)?.[1];
+    assert(rev && read('Cargo.lock').includes('rev=' + rev + '#' + rev), 'Unpinned embedded workspace');
+    return {product:key, id:h.id, workspaceOnly:true, dock:'embedded', rev};
+  }
+  assert.doesNotMatch(adapter, /CecMarketplaceAttach/);
   const hash = crypto.createHash('sha256').update(fs.readFileSync(dll)).digest('hex');
   const pin = read('dock/WorkspacePin.h');
   assert(pin.includes('#define WORKSPACE_HASH "' + hash + '"'), 'Unexpected workspace digest');

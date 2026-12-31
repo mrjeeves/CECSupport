@@ -1,0 +1,13 @@
+[package]
+name = "cec-dock-sdk"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "support.rs"
+
+[dependencies]
+cc = "1"
+
+[workspace]
