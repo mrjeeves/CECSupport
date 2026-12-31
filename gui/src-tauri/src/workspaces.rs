@@ -215,7 +215,7 @@ async fn show_performance_window(app: &AppHandle, restore: bool) -> Result<(), S
     let builder_app = app.clone();
     let window = tauri::async_runtime::spawn_blocking(move || {
         let builder = secondary_builder(&builder_app, label, "index.html?performance")
-            .title("CEC Support Performance")
+            .title("Critical Support Performance")
             .inner_size(placement.inner_size.0, placement.inner_size.1)
             .min_inner_size(300.0, 148.0)
             .focused(placement.focus)
@@ -246,17 +246,9 @@ pub(crate) fn resize_performance_window(window: Window, compact: bool) -> Result
     if window.label() != monitor::WINDOW_LABEL {
         return Err("Use the Performance popout.".into());
     }
-    if window.is_maximized().map_err(|error| error.to_string())? {
-        window.unmaximize().map_err(|error| error.to_string())?;
-    }
-    let (width, height) = if compact {
-        monitor::WIDGET_SIZE
-    } else {
-        monitor::DASHBOARD_SIZE
-    };
     window
-        .set_size(tauri::LogicalSize::new(width, height))
-        .map_err(|error| error.to_string())
+        .state::<performance_window::PerformanceWindow>()
+        .switch_mode(&window, compact)
 }
 
 #[tauri::command]
@@ -265,7 +257,10 @@ pub(crate) fn open_performance_destination(
     destination: monitor::Destination,
 ) -> Result<(), String> {
     if window.label() != monitor::WINDOW_LABEL
-        || !matches!(destination, monitor::Destination::PrivateNetworking)
+        || !matches!(
+            destination,
+            monitor::Destination::PrivateNetworking | monitor::Destination::PerformanceSettings
+        )
     {
         return Err("This destination is unavailable here.".into());
     }
@@ -346,13 +341,13 @@ pub(crate) async fn toolbox_enable_repairs(
         .await
         .map_err(|_| "Toolbox is reconnecting. Try again in a moment.")?;
     if owner["owner"] != allmystuff_node::node_control::RuntimeOwner::CecSupportBundled.as_str() {
-        return Err("AllMyStuff is running Toolbox without repair access. Quit AllMyStuff on this PC, then try again in CEC Support.".into());
+        return Err("AllMyStuff is running Toolbox without repair access. Quit AllMyStuff on this PC, then try again in Critical Support.".into());
     }
     let result = crate::service_install(state).await?;
     if result["ok"] != true {
         return Err(result["output"]
             .as_str()
-            .unwrap_or("CEC Support service setup failed.")
+            .unwrap_or("Critical Support service setup failed.")
             .into());
     }
     Ok(())

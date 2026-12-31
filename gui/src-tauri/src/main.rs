@@ -45,9 +45,15 @@ use serde_json::{json, Value};
 use tauri::{Emitter, Manager, RunEvent, State};
 use tauri_plugin_autostart::ManagerExt;
 
+#[path = "../../src/ams/upstream/native/credential.rs"]
+mod credential;
+mod fleet_approval;
 mod gpu_diagnostics;
 #[path = "../../src/ams/upstream/native/performance_monitor.rs"]
 mod performance_monitor;
+#[path = "../../src/ams/upstream/native/pin_backup.rs"]
+mod pin_backup;
+mod security;
 #[allow(dead_code)]
 mod performance_settings {
     pub(crate) fn cec_store() -> Store {
@@ -67,6 +73,29 @@ mod performance_window {
     }
 
     include!("../../src/ams/upstream/native/performance_window.rs");
+
+    #[test]
+    fn support_starts_compact_and_opaque_but_preserves_saved_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("performance-window.json");
+        let fresh = PerformanceWindow::load_from(Some(path.clone()));
+        let preference = fresh.state.lock().preference;
+        assert!(preference.compact);
+        assert!(!fresh.should_restore());
+        assert_eq!(
+            preference.placement(preference.compact).1.inner_size,
+            performance_monitor::WIDGET_SIZE
+        );
+        assert_eq!(
+            crate::performance_settings::Settings::default().opacity,
+            100
+        );
+
+        std::fs::write(&path, r#"{"open":true,"compact":false}"#).unwrap();
+        let saved = PerformanceWindow::load_from(Some(path));
+        assert!(saved.should_restore());
+        assert!(!saved.state.lock().preference.compact);
+    }
 }
 // AMS places consoles and the popout with the same monitor-aware geometry.
 // This host only constructs the performance placement.
@@ -76,14 +105,39 @@ mod console_window {
 #[allow(dead_code)]
 #[path = "../../src/ams/upstream/native/secondary_window.rs"]
 mod secondary_window;
+
+#[cfg(cec_desktop_dock)]
+mod dock;
+#[cfg(cec_desktop_dock)]
+mod drawer;
+
 #[cfg(target_os = "linux")]
 mod toolbox_linux;
 #[path = "../../src/ams/upstream/native/traffic_capture.rs"]
 mod traffic_capture;
-// AMS 0.5.17 predates this helper. Switch to the identical upstream module
-// in sync-ams-ui.mjs with the next AMS pin that includes it.
+// The workspace can park a tab outside Tauri. Keep the native HWND
+// visibility check here so a hidden tab gets the lower WebView2 target.
 #[cfg(windows)]
 mod webview_memory;
+
+#[tauri::command]
+fn workspace_mode(window: tauri::WebviewWindow) -> (&'static str, u32, bool, u32) {
+    #[cfg(cec_desktop_dock)]
+    if window.label() == "main" {
+        return dock::mode();
+    }
+    let _ = window;
+    ("none", 0, false, 0)
+}
+
+#[tauri::command]
+fn workspace_ready(window: tauri::WebviewWindow) {
+    #[cfg(cec_desktop_dock)]
+    if window.label() == "main" {
+        dock::ready(window.app_handle());
+    }
+    let _ = window;
+}
 // The pinned AMS module also defines defaults for its own tray behavior.
 #[allow(dead_code, clippy::derivable_impls)]
 #[path = "../../src/ams/upstream/native/window_behavior.rs"]
@@ -103,6 +157,12 @@ mod workspaces;
 /// skips the check. CEC's *own* bundled sidecar is already at this pin, so the
 /// check is a no-op on a normal install.
 const ALLMYSTUFF_PIN: Option<&str> = option_env!("ALLMYSTUFF_PIN");
+
+// A preview may reuse the installed node. Suppress version reconciliation on
+// every connection, including re-hosting after a service or session change.
+fn node_update_pin() -> Option<&'static str> {
+    ALLMYSTUFF_PIN.filter(|_| cec_support_updater::automatic_updates_allowed())
+}
 
 /// Shared Tauri state: the client's handle to the node, plus the node child we
 /// spawned (if any) so it's killed when the app exits. A reused service node
@@ -303,7 +363,7 @@ async fn machine_specs(state: State<'_, AppState>) -> Result<Value, String> {
 #[tauri::command]
 async fn machine_resources(window: tauri::Window, gpu_names: Vec<String>) -> Result<Value, String> {
     if window.label() != "main" {
-        return Err("Open CEC Support to read this computer’s hardware.".into());
+        return Err("Open Critical Support to read this computer’s hardware.".into());
     }
     tokio::task::spawn_blocking(move || {
         let mut resources = json!({
@@ -508,7 +568,7 @@ fn load_toolbox_history() -> ToolboxHistory {
 
 fn append_toolbox_history_record(record: &ToolboxHistoryRecord) -> Result<(), String> {
     let _guard = TOOLBOX_HISTORY_LOCK.lock();
-    let path = toolbox_history_path().ok_or("CEC Support has no Toolbox history path")?;
+    let path = toolbox_history_path().ok_or("Critical Support has no Toolbox history path")?;
     append_toolbox_history_record_at(&path, record)
 }
 
@@ -533,7 +593,7 @@ fn toolbox_action_persists_success(action: &str) -> bool {
 }
 
 fn render_toolbox_log(history: &ToolboxHistory, only_session: Option<&str>) -> String {
-    let mut log = String::from("CEC SUPPORT TOOLBOX SERVICE LOG\n");
+    let mut log = String::from("CRITICAL SUPPORT TOOLBOX SERVICE LOG\n");
     log.push_str("Generated: ");
     log.push_str(&toolbox_now());
     log.push_str("\n\n");
@@ -689,7 +749,7 @@ async fn open_toolbox(app: tauri::AppHandle, state: State<'_, AppState>) -> Resu
         Err(error) => return Err(error.to_string()),
     };
     let builder = workspaces::secondary_builder(&app, "toolbox", entry)
-        .title("CEC Support Toolbox")
+        .title("Critical Support Toolbox")
         .inner_size(1040.0, 760.0)
         .min_inner_size(680.0, 520.0)
         .resizable(true)
@@ -754,7 +814,7 @@ fn toolbox_log_download(session_id: Option<String>) -> Result<Value, String> {
         .or_else(|| {
             toolbox_history_path().and_then(|path| path.parent().map(|p| p.join("exports")))
         })
-        .ok_or("CEC Support could not resolve a log download folder")?;
+        .ok_or("Critical Support could not resolve a log download folder")?;
     std::fs::create_dir_all(&directory)
         .map_err(|e| format!("creating the Toolbox log download folder: {e}"))?;
     let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S");
@@ -824,7 +884,7 @@ async fn toolbox_run(
         if let Err(history_error) = append_toolbox_history_record(&record) {
             return Err(match result {
                 Ok(_) => format!(
-                    "{} completed, but CEC Support could not store its service log: {history_error}",
+                    "{} completed, but Critical Support could not store its service log: {history_error}",
                     spec.label
                 ),
                 Err(error) => format!("{error}; additionally, its service log was not stored: {history_error}"),
@@ -879,10 +939,10 @@ async fn run_admin_toolbox(
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
     let app_exe = std::env::current_exe()
-        .map_err(|e| format!("finding the CEC Support installation: {e}"))?;
+        .map_err(|e| format!("finding the Critical Support installation: {e}"))?;
     let install_dir = app_exe
         .parent()
-        .ok_or_else(|| "CEC Support installation has no parent directory".to_string())?;
+        .ok_or_else(|| "Critical Support installation has no parent directory".to_string())?;
     let amst = install_dir.join("amst.exe");
     if !amst.is_file() {
         return Err(format!(
@@ -913,8 +973,8 @@ async fn run_admin_toolbox(
              [IO.File]::AppendAllText('{progress_file_ps}', $line + [Environment]::NewLine, $utf8) \
          }}; \
          $cecExit = if ($null -eq $LASTEXITCODE) {{ 0 }} else {{ $LASTEXITCODE }}; \
-         if ($cecExit -eq 0) {{ Write-Host ''; Write-Host 'CEC Support task completed.' -ForegroundColor Green }} \
-         else {{ Write-Host ''; Write-Host \"CEC Support task failed (exit $cecExit).\" -ForegroundColor Red }}; \
+         if ($cecExit -eq 0) {{ Write-Host ''; Write-Host 'Critical Support task completed.' -ForegroundColor Green }} \
+         else {{ Write-Host ''; Write-Host \"Critical Support task failed (exit $cecExit).\" -ForegroundColor Red }}; \
          Start-Sleep -Seconds 2; exit $cecExit"
     );
     let mut child = std::process::Command::new("powershell.exe")
@@ -996,10 +1056,10 @@ fn tail_toolbox_progress(
 #[cfg(windows)]
 fn admin_sidecar_command(base: &str) -> Result<String, String> {
     let app_exe = std::env::current_exe()
-        .map_err(|e| format!("finding the CEC Support installation: {e}"))?;
+        .map_err(|e| format!("finding the Critical Support installation: {e}"))?;
     let install_dir = app_exe
         .parent()
-        .ok_or_else(|| "CEC Support installation has no parent directory".to_string())?;
+        .ok_or_else(|| "Critical Support installation has no parent directory".to_string())?;
     let sidecar = if base == "cec-crucible" {
         ensure_crucible_payload()?
     } else {
@@ -1338,12 +1398,13 @@ async fn session_snapshot(state: State<'_, AppState>) -> Result<Value, String> {
 /// device confirms by re-advertising its new owner in presence, which the next
 /// snapshot reflects. `node` is the KVM's mesh id.
 #[tauri::command]
-async fn claim_node(state: State<'_, AppState>, node: String) -> Result<Value, String> {
-    state
+async fn claim_node(state: State<'_, AppState>, node: String) -> Result<(), String> {
+    let result = state
         .node
         .request("claim_node", json!({ "node": node }))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    fleet_approval::claim_sent(&result)
 }
 
 /// Point a claimed KVM at the machine it controls. `target` is this computer's
@@ -1726,12 +1787,16 @@ async fn open_kvm_console(
         .map_err(|e| e.to_string())
 }
 
-/// Unclaim a KVM we own — releases our ownership so the appliance resets to its
-/// own joining mesh and offers itself for adoption again. Claiming a KVM makes
-/// the customer its fleet owner, so `fleet_kick` (the eviction + Release) is the
-/// path; a customer's fleet carries no MFA, so no `code` is sent.
+/// The node checks the signed role and waits for any required AMS approval.
+/// Legacy custody codes must accompany the initial request, before Release.
 #[tauri::command]
 async fn fleet_kick(state: State<'_, AppState>, device: String) -> Result<Value, String> {
+    let status = state
+        .node
+        .request("fleet_mfa_status", json!({}))
+        .await
+        .map_err(|_| "Couldn't check fleet security. Check AllMyStuff and try again.")?;
+    fleet_approval::check_custody(&status)?;
     state
         .node
         .request("fleet_kick", json!({ "device": device }))
@@ -1829,7 +1894,7 @@ fn configure_service_environment() {
             // agent unstartable because recovery could not complete: the
             // correctly-homed stack may already be usable, and the error is
             // still visible in service stderr / diagnostics.
-            eprintln!("CEC Support could not migrate misplaced mesh state: {error}");
+            eprintln!("Critical Support could not migrate misplaced mesh state: {error}");
         }
         // MYOWNMESH_HOME names the state directory itself. Passing the profile
         // here used to mint `<profile>/.secrets/identity.json` while the real
@@ -1988,7 +2053,7 @@ fn current_windows_user_sid() -> Result<String, String> {
 #[tauri::command]
 async fn service_install(state: State<'_, AppState>) -> Result<Value, String> {
     let _handoff = state.service_handoff.try_lock().map_err(|_| {
-        "CEC Support is already reconnecting. Please try again in a moment.".to_string()
+        "Critical Support is already reconnecting. Please try again in a moment.".to_string()
     })?;
     #[cfg(windows)]
     let result = {
@@ -2025,7 +2090,7 @@ async fn service_install(state: State<'_, AppState>) -> Result<Value, String> {
         .as_mut()
         .is_some_and(NodeChild::is_alive);
     if !own_alive && !NodeClient::probe().await {
-        if let Ok(Some(child)) = ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+        if let Ok(Some(child)) = ensure_node_running_pinned(node_update_pin()).await {
             state.node_child.lock().replace(child);
         }
     }
@@ -2188,9 +2253,12 @@ fn background_set(state: State<'_, AppState>, enabled: bool) -> bool {
 
 /// Current updater state: running version, install kind, prefs, what's staged.
 #[tauri::command]
-async fn update_status() -> Result<Value, String> {
-    serde_json::to_value(cec_support_updater::status().map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
+async fn update_status(app: tauri::AppHandle) -> Result<Value, String> {
+    let status = cec_support_updater::status().map_err(|e| e.to_string())?;
+    #[cfg(cec_desktop_dock)]
+    dock::update_status(&app, status.staged_version.is_some());
+    let _ = app;
+    serde_json::to_value(status).map_err(|e| e.to_string())
 }
 
 fn bundled_sidecar(base: &str) -> Option<PathBuf> {
@@ -2240,10 +2308,10 @@ static CRUCIBLE_PAYLOAD_LOCK: Mutex<()> = Mutex::new(());
 #[cfg(windows)]
 fn crucible_archive_path() -> Result<PathBuf, String> {
     let install_dir = std::env::current_exe()
-        .map_err(|e| format!("finding the CEC Support installation: {e}"))?
+        .map_err(|e| format!("finding the Critical Support installation: {e}"))?
         .parent()
         .map(PathBuf::from)
-        .ok_or_else(|| "CEC Support installation has no parent directory".to_string())?;
+        .ok_or_else(|| "Critical Support installation has no parent directory".to_string())?;
     let mut candidates = vec![
         install_dir.join("cec-crucible-portable.zip"),
         install_dir
@@ -2351,7 +2419,7 @@ fn materialize_crucible_payload(force: bool) -> Result<PathBuf, String> {
     let expected = option_env!("CRUCIBLE_SHA256")
         .map(str::trim)
         .filter(|hash| hash.len() == 64)
-        .ok_or_else(|| "this CEC Support build has no Crucible checksum pin".to_string())?;
+        .ok_or_else(|| "this Critical Support build has no Crucible checksum pin".to_string())?;
     let actual = file_sha256(&archive)?;
     if !actual.eq_ignore_ascii_case(expected) {
         return Err(format!(
@@ -2475,7 +2543,7 @@ async fn component_status(state: State<'_, AppState>) -> Result<Value, String> {
     let crucible = crucible_version().await;
     let service = cec_support_service::status_value(false).unwrap_or_default();
     let mut rows = vec![
-        json!({ "id": "cec", "label": "CEC Support", "current": app_version, "pinned": app_version, "detail": "Running desktop app" }),
+        json!({ "id": "cec", "label": "Critical Support", "current": app_version, "pinned": app_version, "detail": "Running desktop app" }),
         json!({ "id": "allmystuff", "label": "AllMyStuff Serve", "current": node.as_ref().and_then(|v| v.get("version")), "pinned": allmystuff_pin, "detail": "Shared remote-control and support backend" }),
         json!({ "id": "myownmesh", "label": "MyOwnMesh Serve", "current": mesh.as_ref().and_then(|v| v.get("version")), "pinned": myownmesh_pin, "detail": "Hybrid post-quantum key exchange requires MyOwnMesh 0.4.0 or later on both desktops." }),
         json!({ "id": "amst", "label": "AMSTerm", "current": amst, "pinned": allmystuff_pin, "detail": "Bundled administrator terminal helper" }),
@@ -2488,7 +2556,7 @@ async fn component_status(state: State<'_, AppState>) -> Result<Value, String> {
     if service.get("installed").and_then(Value::as_bool) == Some(true) {
         rows.push(json!({
             "id": "cec_service",
-            "label": "CEC Support service payload",
+            "label": "Critical Support service payload",
             "current": service_payload_version().await,
             "pinned": app_version,
             "detail": "Privileged background-service copy"
@@ -2568,18 +2636,30 @@ async fn component_repair(state: State<'_, AppState>, component: String) -> Resu
 /// Check the release feed right now, ignoring the interval cooldown, and stage
 /// anything the apply policy permits.
 #[tauri::command]
-async fn update_check() -> Result<Value, String> {
-    let outcome = cec_support_updater::check_now(true)
-        .await
-        .map_err(|e| e.to_string())?;
+async fn update_check(app: tauri::AppHandle) -> Result<Value, String> {
+    let outcome = cec_support_updater::check_now(true).await;
+    #[cfg(cec_desktop_dock)]
+    if matches!(
+        &outcome,
+        Ok(cec_support_updater::CheckOutcome::Staged { .. })
+    ) {
+        dock::update_status(&app, true);
+    }
+    let _ = app;
+    let outcome = outcome.map_err(|e| e.to_string())?;
     serde_json::to_value(outcome).map_err(|e| e.to_string())
 }
 
 /// Apply a staged update to disk. The swap lands immediately, but this process
 /// keeps the old build until it restarts.
 #[tauri::command]
-async fn update_apply() -> Result<Value, String> {
+async fn update_apply(app: tauri::AppHandle) -> Result<Value, String> {
     let applied = cec_support_updater::apply_now().map_err(|e| e.to_string())?;
+    #[cfg(cec_desktop_dock)]
+    if applied.is_some() {
+        dock::applied(&app);
+    }
+    let _ = app;
     Ok(json!({ "applied": applied }))
 }
 
@@ -2589,7 +2669,10 @@ async fn update_apply() -> Result<Value, String> {
 /// boot. Never returns on success — the process restarts.
 #[tauri::command]
 async fn update_relaunch(app: tauri::AppHandle) -> Result<(), String> {
-    cec_support_updater::apply_now().map_err(|e| e.to_string())?;
+    let applied = cec_support_updater::apply_now().map_err(|e| e.to_string())?;
+    #[cfg(cec_desktop_dock)]
+    dock::restarting(&app, applied.is_some());
+    let _ = applied;
     app.restart()
 }
 
@@ -2608,6 +2691,23 @@ async fn update_set_prefs(prefs: Value) -> Result<Value, String> {
 
 /// Bring the main window to the front (single-instance hand-off, tray click).
 fn reveal_main_window(app: &tauri::AppHandle) {
+    #[cfg(cec_desktop_dock)]
+    {
+        let handle = app.clone();
+        if app
+            .run_on_main_thread(move || {
+                dock::reveal_parked();
+                show_main_window(&handle);
+            })
+            .is_ok()
+        {
+            return;
+        }
+    }
+    show_main_window(app);
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -2623,12 +2723,12 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{MenuBuilder, MenuItemBuilder};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-    let show = MenuItemBuilder::with_id("show", "Show CEC Support").build(app)?;
+    let show = MenuItemBuilder::with_id("show", "Show Critical Support").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
     let menu = MenuBuilder::new(app).items(&[&show, &quit]).build()?;
 
     let mut builder = TrayIconBuilder::with_id("main")
-        .tooltip("CEC Support")
+        .tooltip("Critical Support")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -2664,7 +2764,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 async fn respawn_and_rehost(app: &tauri::AppHandle, node: &NodeClient) {
     let state = app.state::<AppState>();
     let _handoff = state.service_handoff.lock().await;
-    match ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+    match ensure_node_running_pinned(node_update_pin()).await {
         Ok(Some(child)) => {
             state.node_child.lock().replace(child);
         }
@@ -2744,6 +2844,22 @@ async fn run_event_pump(app: tauri::AppHandle, node: Arc<NodeClient>) {
         while let Some(ev) = rx.recv().await {
             match ev {
                 NodeEvent::Emit { event, payload } => {
+                    // Support gets a progress notice only. The isolated AMS authenticator
+                    // can register its own private channel while the user has it open.
+                    if event == "allmystuff://owner-request" {
+                        if let Some(notice) = fleet_approval::notice(&payload) {
+                            let _ = app.emit_to("main", "cec://fleet-approval", notice);
+                        }
+                        continue;
+                    }
+                    if event == "allmystuff://app-bundle" {
+                        continue;
+                    }
+                    if event == "allmystuff://owned" {
+                        // Invalidate the roster. The webview doesn't need the fleet key.
+                        let _ = app.emit("allmystuff://owned", ());
+                        continue;
+                    }
                     if event == "cec://request" {
                         let request_key = payload
                             .get("session_id")
@@ -2762,9 +2878,9 @@ async fn run_event_pump(app: tauri::AppHandle, node: Arc<NodeClient>) {
                 NodeEvent::Upgrade => {
                     match cec_support_updater::update_now().await {
                         Ok(outcome) => {
-                            tracing::info!("CEC Support suite upgrade completed: {outcome:?}")
+                            tracing::info!("Critical Support suite upgrade completed: {outcome:?}")
                         }
-                        Err(e) => tracing::warn!("CEC Support suite upgrade failed: {e}"),
+                        Err(e) => tracing::warn!("Critical Support suite upgrade failed: {e}"),
                     }
                     app.restart();
                 }
@@ -2796,6 +2912,7 @@ fn run_gui() -> ExitCode {
         frame.configure_main(window);
     }
     tauri::Builder::default()
+        .manage(security::Authenticator::default())
         .append_invoke_initialization_script(frame.init_script())
         .manage(frame)
         // One running copy: a second launch hands off to the first and exits,
@@ -2805,12 +2922,22 @@ fn run_gui() -> ExitCode {
             reveal_main_window(app);
         }))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec!["--minimized"]),
-        ))
+        .plugin({
+            // Keep managing the existing login item after the display rename.
+            // The user's startup preference and its grant checks are unchanged.
+            let startup = tauri_plugin_autostart::Builder::new()
+                .app_name("CEC Support")
+                .arg("--minimized");
+            #[cfg(target_os = "macos")]
+            let startup =
+                startup.macos_launcher(tauri_plugin_autostart::MacosLauncher::LaunchAgent);
+            startup.build()
+        })
         .invoke_handler(tauri::generate_handler![
+            workspace_mode,
+            workspace_ready,
             cec_status,
             cec_online,
             machine_specs,
@@ -2849,6 +2976,18 @@ fn run_gui() -> ExitCode {
             cec_chat_history,
             session_snapshot,
             claim_node,
+            security::open_security,
+            security::connect_authenticator,
+            security::credential_wrap,
+            security::save_pin_backup,
+            security::security_context,
+            security::security_records,
+            security::app_pin_status,
+            security::owner_policy,
+            security::owner_answer,
+            security::app_bundle_send,
+            security::fleet_mfa_status,
+            security::fleet_mfa_disable,
             kvm_attach,
             kvm_usb_reassignments,
             kvm_usb_reassign_here,
@@ -2884,6 +3023,9 @@ fn run_gui() -> ExitCode {
             update_set_prefs,
         ])
         .on_window_event(|window, event| {
+            if window.label() == "security" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<security::Authenticator>().disconnect();
+            }
             workspaces::window_event(window, event);
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -2916,6 +3058,8 @@ fn run_gui() -> ExitCode {
             }
         })
         .setup(move |app| {
+            #[cfg(cec_desktop_dock)]
+            dock::attach(app.handle());
             if let Err(e) = build_tray(app.handle()) {
                 tracing::warn!("couldn't create the tray icon: {e}");
             }
@@ -2963,6 +3107,8 @@ fn run_gui() -> ExitCode {
                 kvm_tunnel_repair: tokio::sync::Mutex::new(()),
                 keep_background: std::sync::atomic::AtomicBool::new(settings.keep_background),
             });
+            #[cfg(cec_desktop_dock)]
+            let minimized = minimized || dock::resuming();
             if !minimized {
                 reveal_main_window(app.handle());
             }
@@ -2991,7 +3137,7 @@ fn run_gui() -> ExitCode {
                 // Upgrade the old service *before* bringing up a temporary GUI
                 // node. Older builds previously did these concurrently, so the
                 // old service, new service, and GUI could fight over one pipe.
-                if migrate_privileged_host {
+                if migrate_privileged_host && cec_support_updater::automatic_updates_allowed() {
                     let migrated =
                         match tokio::task::spawn_blocking(|| service_mutate_blocking("install"))
                             .await
@@ -3026,7 +3172,7 @@ fn run_gui() -> ExitCode {
                 // node, a service node), else spawn a transient one tied to
                 // this app. The pin keeps a reused, not-ours node current to
                 // what CEC needs.
-                match ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+                match ensure_node_running_pinned(node_update_pin()).await {
                     Ok(child) => {
                         if let Some(c) = child {
                             handle.state::<AppState>().node_child.lock().replace(c);
@@ -3071,6 +3217,10 @@ fn run_gui() -> ExitCode {
             // runs at all.
             let update_handle = app.handle().clone();
             tauri::async_runtime::spawn(cec_support_updater::tick_forever_notify(move |outcome| {
+                #[cfg(cec_desktop_dock)]
+                if matches!(outcome, cec_support_updater::CheckOutcome::Staged { .. }) {
+                    dock::update_status(&update_handle, true);
+                }
                 match serde_json::to_value(outcome) {
                     Ok(payload) => {
                         if let Err(e) = update_handle.emit("update://checked", payload) {
@@ -3083,7 +3233,7 @@ fn run_gui() -> ExitCode {
             Ok(())
         })
         .build(context)
-        .expect("error while building the CEC Support GUI")
+        .expect("error while building the Critical Support GUI")
         .run(|app, event| {
             if matches!(event, RunEvent::Ready | RunEvent::Resumed) {
                 workspaces::restore(app);
@@ -3137,7 +3287,7 @@ fn run_agent(service: bool) -> ExitCode {
         // with us. This is deliberately mutable: installed AllMyStuff may take
         // the machine socket while the service is running, and a dead fallback
         // must be replaceable if that owner later goes away.
-        let mut child = match ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+        let mut child = match ensure_node_running_pinned(node_update_pin()).await {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("cec-support: couldn't bring up the CEC node: {e:#}");
@@ -3189,7 +3339,7 @@ fn run_agent(service: bool) -> ExitCode {
                 // canonical owner.
                 child.take();
                 wedged_rounds = 0;
-                match ensure_node_running_pinned(ALLMYSTUFF_PIN).await {
+                match ensure_node_running_pinned(node_update_pin()).await {
                     Ok(Some(replacement)) => child = Some(replacement),
                     Ok(None) => {}
                     Err(e) => {
@@ -3224,16 +3374,16 @@ fn run_agent(service: bool) -> ExitCode {
                 continue;
             }
             if !announced {
-                println!("CEC Support is running and waiting for your technician.");
+                println!("Critical Support is running and waiting for your technician.");
                 announced = true;
             } else {
-                tracing::info!("CEC Support re-hosted on the current AllMyStuff node owner");
+                tracing::info!("Critical Support re-hosted on the current AllMyStuff node owner");
             }
 
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => return ExitCode::SUCCESS,
                 () = wait_for_headless_owner_change(rx) => {
-                    tracing::info!("AllMyStuff node owner changed; re-subscribing and re-hosting CEC Support");
+                    tracing::info!("AllMyStuff node owner changed; re-subscribing and re-hosting Critical Support");
                 }
             }
         }
@@ -3281,7 +3431,7 @@ mod winsvc {
         match service_dispatcher::start(SERVICE_NAME, ffi_service_main) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                tracing::error!("CEC Support service dispatcher failed: {error}");
+                tracing::error!("Critical Support service dispatcher failed: {error}");
                 ExitCode::FAILURE
             }
         }
@@ -3289,7 +3439,7 @@ mod winsvc {
 
     fn service_main(_args: Vec<OsString>) {
         if let Err(error) = run_service() {
-            tracing::error!("CEC Support service stopped with error: {error}");
+            tracing::error!("Critical Support service stopped with error: {error}");
         }
     }
 
@@ -3317,7 +3467,7 @@ mod winsvc {
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
             Err(error) => {
-                tracing::error!("couldn't locate the CEC Support service executable: {error}");
+                tracing::error!("couldn't locate the Critical Support service executable: {error}");
                 return Ok(());
             }
         };
@@ -3459,7 +3609,7 @@ fn run_id() -> ExitCode {
         }
     };
     rt.block_on(async {
-        let _child = ensure_node_running_pinned(ALLMYSTUFF_PIN)
+        let _child = ensure_node_running_pinned(node_update_pin())
             .await
             .ok()
             .flatten();
@@ -3492,17 +3642,17 @@ fn run_id() -> ExitCode {
 
 fn print_help() {
     println!(
-        "CEC Support {ver}, one-tap remote help from Critical Error Computing.
+        "Critical Support {ver}, one-tap remote help from Critical Error Computing.
 
 USAGE:
     cec-support [COMMAND]
 
-    With no command, opens the CEC Support app (what a customer runs).
+    With no command, opens the Critical Support app (what a customer runs).
 
 COMMANDS:
     run [--service]   Start the client agent headless: join the Silent support
                       mesh and wait. `--service` is the mode the OS service runs.
-    service <verb>    Install/manage the background service so CEC Support can
+    service <verb>    Install/manage the background service so Critical Support can
                       reconnect after reboots during a repair
                       (install | uninstall | status | start | stop | restart).
     id                Print this computer's support number.
@@ -3513,6 +3663,12 @@ COMMANDS:
 }
 
 fn main() -> ExitCode {
+    #[cfg(cec_desktop_dock)]
+    if std::env::args_os().nth(1).as_deref()
+        == Some(std::ffi::OsStr::new("prepare-workspace-setup"))
+    {
+        return drawer::prepare(std::env::args_os().skip(2));
+    }
     configure_service_environment();
     // Every path resolves the CEC app home + clears any stray app-id override
     // before the shared node socket is addressed.
@@ -3527,7 +3683,7 @@ fn main() -> ExitCode {
             }
             Ok(_) => ExitCode::FAILURE,
             Err(error) => {
-                eprintln!("CEC Support privileged host setup failed: {error}");
+                eprintln!("Critical Support privileged host setup failed: {error}");
                 ExitCode::FAILURE
             }
         };
@@ -3877,7 +4033,7 @@ mod tests {
         assert_eq!(history.sessions.len(), 2);
         assert_eq!(history.sessions[0].entries.len(), 1);
         let log = render_toolbox_log(&history, Some("session-1"));
-        assert!(log.contains("CEC SUPPORT TOOLBOX SERVICE LOG"));
+        assert!(log.contains("CRITICAL SUPPORT TOOLBOX SERVICE LOG"));
         assert!(log.contains("TOOLBOX SESSION"));
         assert!(log.contains("COMMAND: System File Checker"));
         assert!(log.contains("Status: COMPLETE"));

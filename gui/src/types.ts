@@ -494,6 +494,7 @@ export interface UpdateStatus {
   current_version: string;
   install_kind: InstallKind;
   enabled: boolean;
+  automatic_repairs: boolean;
   /** "stable" | "beta". */
   channel: string;
   /** Auto-apply policy: "patch" | "minor" | "all" | "none". */

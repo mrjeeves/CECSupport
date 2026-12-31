@@ -417,6 +417,10 @@ export function sessionSnapshot(): Promise<SessionSnapshot | null> {
   return tryInvoke<SessionSnapshot>("session_snapshot");
 }
 
+export function openSecurity(forApproval = false): Promise<void> {
+  return mustInvoke("open_security", { forApproval });
+}
+
 /** Adopt a claimable device (a CEC KVM). Errors surface — a claim is an
  *  explicit tap, and the customer should know it didn't take. */
 export function claimNode(node: string): Promise<void> {
@@ -517,11 +521,22 @@ export function openKvmConsole(
   return mustInvoke("open_kvm_console", { host, port, scheme });
 }
 
-/** Unclaim a KVM we own — releases ownership so it resets and offers itself for
- *  adoption again. Claiming makes us its fleet owner, so this is `fleet_kick`
- *  (no MFA code on a customer's fleet). Errors surface. */
+/** The shared node checks the role and waits for any approval in AMS. */
 export function fleetKick(device: string): Promise<void> {
   return mustInvoke("fleet_kick", { device });
+}
+
+export type FleetApproval = {
+  target: string;
+  action: "admit" | "remove";
+  mode: "owner" | "approval" | "code" | "manager";
+};
+
+/** Display-only progress. The original command still owns the result. */
+export async function onFleetApproval(cb: (notice: FleetApproval) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<FleetApproval>("cec://fleet-approval", (e) => cb(e.payload));
 }
 
 /** The node's networks — enumerated to find where a KVM lives for the

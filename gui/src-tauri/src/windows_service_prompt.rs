@@ -19,7 +19,7 @@ use windows_sys::Win32::{
 
 fn launch(verb: &str) -> Result<OwnedHandle, String> {
     super::service_cmd(verb).ok_or("Unknown service action.")?;
-    let exe = std::env::current_exe().map_err(|e| format!("Locating CEC Support: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| format!("Locating Critical Support: {e}"))?;
     let profile = dirs::home_dir().ok_or("Could not locate your Windows profile.")?;
     let home = super::default_cec_home();
     let sid = super::current_windows_user_sid()?;
@@ -94,7 +94,7 @@ pub(super) fn run(verb: &str, approved: impl FnOnce()) -> Result<Value, String> 
         "output": if code == 0 {
             format!("service {verb}: done")
         } else {
-            format!("CEC Support service {verb} failed (exit {code}).")
+            format!("Critical Support service {verb} failed (exit {code}).")
         },
     }))
 }

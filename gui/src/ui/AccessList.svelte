@@ -114,7 +114,7 @@
       {/each}
     </ul>
   {:else}
-    <p class="empty">{store.online ? "No active sessions or saved approvals listed." : "Waiting for CEC Support to connect…"}</p>
+    <p class="empty">{store.online ? "No active sessions or saved approvals listed." : "Waiting for Critical Support to connect…"}</p>
   {/if}
 </section>
 

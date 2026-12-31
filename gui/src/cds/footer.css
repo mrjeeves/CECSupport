@@ -1,0 +1,28 @@
+/* CDS footer. Embed in the host bundle and keep the version first. */
+.cds-footer {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  gap: 12px;
+  padding: 0 clamp(8px, 2%, 20px) 1px;
+  border-top: 1px solid #302c47;
+  background: #090914;
+  color: #cdcce0;
+  font: 500 11px/14px var(--cds-mono, "IBM Plex Mono", monospace);
+  font-synthesis: none;
+  white-space: nowrap;
+  user-select: none;
+}
+.cds-footer > :first-child { margin-right: auto; color: #aaaac2; }
+[data-placement="sidebar"] .cds-footer {
+  border-top-color: transparent;
+  background: linear-gradient(to right, #080811, transparent 24px) border-box,
+              linear-gradient(#302c47 1px, #090914 1px) border-box;
+}
+/* End CDS footer */

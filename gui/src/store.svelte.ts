@@ -38,7 +38,10 @@ import {
   componentRepair,
   cecSetLabel,
   claimNode,
+  openSecurity,
   fleetKick,
+  onFleetApproval,
+  type FleetApproval,
   kvmAttach,
   kvmUsbReassignments,
   kvmUsbReassignHere,
@@ -103,7 +106,7 @@ import type {
  *  by this too — otherwise a session that carried the display id would file its
  *  history under one key and the live `cec://chat` echoes under another. Mirrors
  *  the node's `pubkey_part`. */
-function canonicalTech(id: string): string {
+export function canonicalTech(id: string): string {
   const dash = id.lastIndexOf("-");
   if (dash > 0) {
     const suffix = id.slice(dash + 1);
@@ -265,7 +268,7 @@ function compareVersions(a: string, b: string): number {
   return have.pre < want.pre ? -1 : 1;
 }
 
-type SettingsTab = "general" | "startup" | "performance" | "updates";
+type SettingsTab = "general" | "startup" | "performance" | "security" | "updates";
 
 class CecStore {
   /** Whether we're running in the browser preview (no backend). */
@@ -313,6 +316,14 @@ class CecStore {
   now = $state(Math.floor(Date.now() / 1000));
   view = $state<"start" | "settings" | "performance">("start");
   settingsTab = $state<SettingsTab>("general");
+  fleetProtected = $state(false);
+  async showSecurity() {
+    try {
+      await openSecurity();
+    } catch (error) {
+      this.notify(errMsg(error));
+    }
+  }
 
   openSettings(tab: SettingsTab = "general") {
     this.settingsTab = tab;
@@ -333,6 +344,16 @@ class CecStore {
     actions: Array<"apply" | "restart" | "settings">;
   } | null>(null);
   busy = $state(false);
+  // Roster approvals can take two minutes. Keep technician consent, chat
+  // and other customer actions independent of this one in-flight change.
+  kvmChange = $state<{
+    node: string;
+    label: string;
+    action: FleetApproval["action"];
+    mode?: FleetApproval["mode"];
+    waiting: boolean;
+  } | null>(null);
+  kvmChangeError = $state<string | null>(null);
 
   /** Chat transcripts keyed by the technician's canonical device id. Filled
    *  from `cec_chat_history` when a chat opens and kept live by `cec://chat`. */
@@ -571,6 +592,7 @@ class CecStore {
     // Listeners first, so nothing the node emits during bring-up is missed.
     this.unlisteners.push(await onCecRequest((r) => this.onRequest(r)));
     this.unlisteners.push(await onCecSession((s) => this.onSession(s)));
+    this.unlisteners.push(await onFleetApproval((notice) => this.noteFleetApproval(notice)));
     this.unlisteners.push(await onCecGrants((g) => (this.grants = g)));
     this.unlisteners.push(await onCecViewing((v) => (this.viewing = v)));
     this.unlisteners.push(
@@ -1387,10 +1409,46 @@ class CecStore {
     }
   }
 
+  noteFleetApproval(notice: FleetApproval): void {
+    const change = this.kvmChange;
+    if (!change || change.action !== notice.action || !this.sameNode(change.node, notice.target)) return;
+    change.mode = notice.mode;
+    change.waiting = true;
+  }
+
+  private async changeKvmMembership(node: string, action: FleetApproval["action"]): Promise<void> {
+    if (this.busy || this.kvmChange) return;
+    const label = this.cecKvms.find((k) => this.sameNode(k.node, node))?.label || "this KVM";
+    this.kvmChangeError = null;
+    this.kvmChange = { node, label, action, waiting: false };
+    // As in amst, give a hint if the event stream was reconnecting. Never
+    // retry a pending change or assume it succeeded from a timer or event.
+    const hint = setTimeout(() => {
+      if (this.kvmChange) this.kvmChange.waiting = true;
+    }, 1500);
+    try {
+      if (this.fleetProtected) await openSecurity(true);
+      if (action === "admit") {
+        await claimNode(node);
+        this.notify("Claiming the KVM…");
+      } else {
+        await fleetKick(node);
+        this.forgetKvmAttachment(node);
+        this.notify("Unclaiming the KVM…");
+      }
+      void this.refreshKvmsSoon();
+    } catch (e) {
+      this.kvmChangeError = `Couldn't ${action === "admit" ? "claim" : "unclaim"} ${label}. ${errMsg(e)}`;
+    } finally {
+      clearTimeout(hint);
+      this.kvmChange = null;
+    }
+  }
+
   /** Adopt a claimable CEC KVM. The KVM confirms by re-advertising us as its
    *  owner; the card then offers the "attached to this computer?" prompt. */
   async claimKvm(node: string): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.kvmChange) return;
     if (this.demo) {
       this.demoPatchKvm(node, (p) => {
         p.owner = this.snapshot?.me ?? "me";
@@ -1399,22 +1457,13 @@ class CecStore {
       this.notify("Claimed the KVM.");
       return;
     }
-    this.busy = true;
-    try {
-      await claimNode(node);
-      this.notify("Claiming the KVM…");
-      void this.refreshKvmsSoon();
-    } catch (e) {
-      this.notify(`Couldn't claim the KVM: ${errMsg(e)}`);
-    } finally {
-      this.busy = false;
-    }
+    await this.changeKvmMembership(node, "admit");
   }
 
   /** Point a claimed KVM at this computer — the customer answered "yes, it's
    *  attached here". The KVM confirms by re-advertising its binding. */
   async attachKvmHere(node: string): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.kvmChange) return;
     const kvm = this.cecKvms.find((k) => this.sameNode(k.node, node));
     if (!kvm || (!kvm.moveFrom && (!kvm.mine || kvm.assignedHost !== null))) return;
     if (this.demo) {
@@ -2231,23 +2280,23 @@ class CecStore {
   promptUnclaim(node: string, label: string): void {
     this.askConfirm({
       title: "Unclaim this KVM?",
-      body: `${label} will reset. It forgets this computer and offers itself for setup again.`,
+      body: `${label} will reset. It forgets this computer and offers itself for setup again. If approval is required, review the request in Security.`,
       confirmLabel: "Unclaim",
       danger: true,
       onConfirm: () => this.unclaimKvm(node),
     });
   }
 
-  /** Unclaim a KVM we own — releases our ownership (fleet_kick; claiming made
-   *  us its fleet owner, and a customer's fleet has no MFA, so no code). The
-   *  KVM resets to its joining mesh and offers itself for adoption again. */
-  async unclaimKvm(node: string): Promise<void> {
-    if (this.busy) return;
-    // Forget any "attached here?" answer so a later re-claim asks again.
+  private forgetKvmAttachment(node: string): void {
     const next = { ...this.attachAsked };
     delete next[canonicalTech(node)];
     this.attachAsked = next;
+  }
+
+  async unclaimKvm(node: string): Promise<void> {
+    if (this.busy || this.kvmChange) return;
     if (this.demo) {
+      this.forgetKvmAttachment(node);
       this.demoPatchKvm(node, (p) => {
         p.owner = null;
         p.claimable = true;
@@ -2256,16 +2305,7 @@ class CecStore {
       this.notify("Unclaimed. It's offering itself for setup again.");
       return;
     }
-    this.busy = true;
-    try {
-      await fleetKick(node);
-      this.notify("Unclaiming the KVM…");
-      void this.refreshKvmsSoon();
-    } catch (e) {
-      this.notify(`Couldn't unclaim the KVM: ${errMsg(e)}`);
-    } finally {
-      this.busy = false;
-    }
+    await this.changeKvmMembership(node, "remove");
   }
 
   /** Web-preview only: mutate the seeded demo KVM peer so the claim → attach
@@ -2311,10 +2351,13 @@ class CecStore {
    *  recovered is not touched again. `forceComponent` is the Updates-tab
    *  Repair button's first pass. */
   async repairInstalledComponents(
-    title = "Finishing the CEC Support update",
+    title = "Finishing the Critical Support update",
     forceComponent: string | null = null,
   ): Promise<boolean> {
     if (this.demo) return true;
+    // Never promote a preview into the installed service. Wait for an
+    // affirmative policy from this process before unattended repairs.
+    if (!forceComponent && !this.updateInfo?.automatic_repairs) return true;
     if (this.updateRepairPromise) return this.updateRepairPromise;
 
     const run = async (): Promise<boolean> => {
@@ -2345,7 +2388,7 @@ class CecStore {
               progress: Math.round((index / total) * 100),
               phase: "checking",
               title,
-              note: "Checking CEC Support, AllMyStuff, the mesh service, and bundled tools…",
+              note: "Checking Critical Support, AllMyStuff, the mesh service, and bundled tools…",
             }
           : null;
 
@@ -2448,21 +2491,21 @@ class CecStore {
     void this.loadUpdateStatus();
     if (o.outcome === "staged") {
       this.updateNotice = {
-        message: `CEC Support ${o.version} is downloaded and ready.`,
+        message: `Critical Support ${o.version} is downloaded and ready.`,
         actions: ["apply", "restart"],
       };
       return;
     }
     if (o.outcome === "manual_update_available") {
       this.updateNotice = {
-        message: `CEC Support ${o.latest} is available. Reinstall it the way this copy was installed.`,
+        message: `Critical Support ${o.latest} is available. Reinstall it the way this copy was installed.`,
         actions: ["settings"],
       };
       return;
     }
     if (o.outcome === "policy_blocked") {
       this.updateNotice = {
-        message: `CEC Support ${o.latest} is available and waiting for approval.`,
+        message: `Critical Support ${o.latest} is available and waiting for approval.`,
         actions: ["settings"],
       };
       return;
@@ -2512,7 +2555,7 @@ class CecStore {
       this.updateInfo = (await updateStatus()) ?? this.updateInfo;
       if (applied) {
         this.updateNotice = {
-          message: `CEC Support ${applied} is applied and ready to restart.`,
+          message: `Critical Support ${applied} is applied and ready to restart.`,
           actions: ["restart"],
         };
       }
@@ -2545,7 +2588,7 @@ class CecStore {
     if (!o) return null;
     switch (o.outcome) {
       case "staged":
-        return `Version ${o.version} is ready — restart CEC Support to use it`;
+        return `Version ${o.version} is ready — restart Critical Support to use it`;
       case "manual_update_available":
         return `Version ${o.latest} is available, but this copy can't update itself — reinstall to update`;
       case "up_to_date":

@@ -10,6 +10,19 @@ import type {
 export { isTauri };
 export type { ServiceStatus } from "../types";
 export const isMobile = () => false;
+export const onOwned = (cb: () => void) => listen("allmystuff://owned", cb);
+export const onApps = (cb: () => void) => listen("allmystuff://apps", cb);
+export const appPinStatus = () => invoke<{scope: string; configured: boolean}>("app_pin_status");
+export const savePinBackup = (data: string) => invoke<boolean>("save_pin_backup", {data});
+export const ownerPolicy = <T>(input: unknown) => invoke<T>("owner_policy", {input});
+export const answerOwner = (answer: unknown) => invoke<void>("owner_answer", {answer});
+export const fleetMfaDisable = (code: string) => invoke<void>("fleet_mfa_disable", {code});
+export const sendBundle = (scope: string, peer: string, packet: unknown) =>
+  invoke<void>("app_bundle_send", {scope, peer, packet});
+export const meshIdentity = async () => {
+  const { me } = await invoke<{me:string}>("security_context");
+  return { pubkey: me, device_id: me, label: "" };
+};
 export async function setWindowTitle(title: string) {
   if (!isTauri()) return;
   try {
@@ -54,7 +67,7 @@ export const onTrafficCapture = (callback: (status: TrafficCaptureStatus) => voi
 export const trafficCapture = (action?: "start" | "stop") => invoke<TrafficCaptureStatus>("traffic_capture", { action });
 export type PerformancePawnIo = "missing" | "download" | "installed" | "restart";
 export const performancePawnIo = (install = false) => invoke<PerformancePawnIo | null>("performance_pawnio", { install });
-export type PerformanceDestination = "private-networking";
+export type PerformanceDestination = "private-networking" | "performance-settings";
 export const openPerformanceDestination = (destination: PerformanceDestination) =>
   invoke<void>("open_performance_destination", { destination });
 export const onPerformanceDestination = (callback: (destination: PerformanceDestination) => void) =>

@@ -119,6 +119,17 @@ const SIDECARS: &[Sidecar] = &[
 ];
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(cec_desktop_dock)");
+    let attributes = tauri_build::Attributes::new();
+    #[cfg(all(windows, target_arch = "x86_64", target_env = "msvc"))]
+    let attributes = if target_triple() == "x86_64-pc-windows-msvc" {
+        println!("cargo:rustc-cfg=cec_desktop_dock");
+        let resources = cec_dock_sdk::compile_support();
+        attributes
+            .windows_attributes(tauri_build::WindowsAttributes::new().append_rc_content(resources))
+    } else {
+        attributes
+    };
     // The runtime uses the target triple to find a dev-staged sidecar name.
     println!("cargo:rustc-env=DAEMON_SIDECAR_TRIPLE={}", target_triple());
     println!("cargo:rerun-if-env-changed=CEC_SKIP_SIDECAR");
@@ -188,7 +199,7 @@ fn main() {
 
     bundle_vc_redist(require);
 
-    tauri_build::build();
+    tauri_build::try_build(attributes).expect("build Tauri resources");
 }
 
 /// Where the bundled Visual C++ redistributable is staged for `bundle.resources`.
@@ -228,6 +239,16 @@ fn bundle_vc_redist(require: bool) {
         return;
     }
     if env::var_os("CEC_SKIP_VC_REDIST").is_some() || env::var_os("CEC_SKIP_SIDECAR").is_some() {
+        assert!(
+            !require,
+            "Release builds require the Visual C++ redistributable"
+        );
+        // Tauri checks every configured resource even on a compile-only pass.
+        let dest = vc_redist_path();
+        if !dest.exists() {
+            fs::create_dir_all(dest.parent().unwrap()).expect("create resources");
+            fs::write(dest, []).expect("create development placeholder");
+        }
         return;
     }
     let dest = vc_redist_path();

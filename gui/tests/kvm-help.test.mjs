@@ -156,6 +156,86 @@ test("multiple KVM rows expose support numbers and open details only for waiting
   assert.doesNotMatch(card(), /aria-expanded=/);
 });
 
+test("a protected claim subscribes before dispatch and stops if Security cannot start", async (t) => {
+  const before = {fleetProtected:store.fleetProtected, kvmChangeError:store.kvmChangeError};
+  t.after(() => Object.assign(store, before));
+  store.fleetProtected = true;
+  const order = [];
+  window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+    order.push([command,args]);
+    throw Error("Security is unavailable");
+  };
+  await store.claimKvm("kvm");
+  assert.deepEqual(order,[["open_security", {forApproval:true}]]);
+  assert.match(store.kvmChangeError,/Security is unavailable/);
+  assert.equal(store.kvmChange,null);
+});
+
+test("protected KVM changes wait for AMS without blocking technician consent or retrying", async (t) => {
+  const { default: Card } = await server.ssrLoadModule("/src/ui/KvmClaimCard.svelte");
+  const { render } = await server.ssrLoadModule("svelte/server");
+  const initial = { snapshot: store.snapshot, attachAsked: store.attachAsked, kvmChangeError: store.kvmChangeError };
+  t.after(() => Object.assign(store, initial));
+  const node = "studio-ABCDE";
+  const peer = { node, label: "Studio KVM", features: ["kvm"], kvm: {}, owner: "me" };
+  store.snapshot = { ready: true, me: "me", peers: [peer] };
+  store.attachAsked = { studio: true };
+  const notify = t.mock.method(store, "notify", () => {});
+  const refresh = t.mock.method(store, "refreshKvmsSoon", async () => {});
+  let resolve, reject;
+  const calls = [];
+  window.__TAURI_INTERNALS__.invoke = (cmd, args) => {
+    calls.push([cmd, args]);
+    return new Promise((ok, fail) => { resolve = ok; reject = fail; });
+  };
+  const tick = () => new Promise(done => setImmediate(done));
+  const review = store.unclaimKvm(node);
+  await tick();
+  assert.equal(store.busy, false);
+  await store.claimKvm("other");
+  await store.unclaimKvm(node);
+  assert.deepEqual(calls, [["fleet_kick", { device: node }]]);
+  store.noteFleetApproval({ target: "other", action: "remove", mode: "manager" });
+  store.noteFleetApproval({ target: "studio", action: "admit", mode: "approval" });
+  assert.equal(store.kvmChange.waiting, false);
+  store.noteFleetApproval({ target: "studio", action: "remove", mode: "manager" });
+  const pending = render(Card).body;
+  assert.match(pending, /Unclaiming Studio KVM/);
+  assert.match(pending, /Manager PIN/);
+  assert.doesNotMatch(pending, /<input/);
+  assert.equal(notify.mock.callCount(), 0);
+  reject("Owner approval cancelled.");
+  await review;
+  assert.equal(store.kvmChange, null);
+  assert.equal(store.attachAsked.studio, true);
+  assert.equal(refresh.mock.callCount(), 0);
+  assert.match(render(Card).body, /Owner approval cancelled/);
+
+  const retry = store.unclaimKvm(node);
+  await tick();
+  assert.equal(store.kvmChangeError, null);
+  store.noteFleetApproval({ target: "studio", action: "remove", mode: "code" });
+  assert.match(render(Card).body, /six-digit Fleet Authenticator/);
+  resolve(null);
+  await retry;
+  assert.equal(store.attachAsked.studio, undefined);
+  assert.equal(refresh.mock.callCount(), 1);
+  assert.equal(store.kvmChange, null);
+
+  store.snapshot.peers = [{ ...peer, owner: null, claimable: true }];
+  const claim = store.claimKvm(node);
+  await tick();
+  store.noteFleetApproval({ target: "studio", action: "admit", mode: "approval" });
+  assert.match(render(Card).body, /enrolled owner/);
+  assert.deepEqual(calls[2], ["claim_node", { node }]);
+  reject("Owner approval timed out. Open AMS and try again.");
+  await claim;
+  assert.match(render(Card).body, /approval timed out/);
+  assert.equal(refresh.mock.callCount(), 1);
+  assert.equal(notify.mock.callCount(), 1);
+  assert.equal(calls.length, 3);
+});
+
 test("discovery stays local; passive reads reuse the route and wait for reconnection after refusal", async () => {
   const calls = [];
   const node = "appliance-ABCDE";

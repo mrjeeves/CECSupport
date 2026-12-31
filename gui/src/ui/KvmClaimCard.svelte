@@ -17,6 +17,8 @@
   import KvmWifiModal from "./KvmWifiModal.svelte";
 
   const kvms = $derived(store.cecKvms);
+  const change = $derived(store.kvmChange);
+  const editing = $derived(store.busy || !!change);
 
   /** Dismiss the Open menu on any click that didn't land inside it, and on
    *  Escape — the ordinary expectations of a dropdown. The menu's own buttons
@@ -49,6 +51,29 @@
     <h2 class="title">Hardware KVM</h2>
   </header>
 
+  {#if change}
+    <div class="fleet-notice" role="status">
+      <strong>{change.action === "admit" ? "Claiming" : "Unclaiming"} {change.label}…</strong>
+      {#if change.waiting}
+        <p>Check Security for a pending approval.
+          {#if change.mode === "manager"}
+            Use the Manager PIN there if prompted.
+          {:else if change.mode === "code"}
+            Enter the six-digit Fleet Authenticator code there.
+          {:else if change.mode}
+            Ask an enrolled owner to review this request in Fleet Authenticator.
+          {/if}
+          Approval requests expire after two minutes.</p>
+        <button class="link" onclick={() => store.showSecurity()}>Open Security</button>
+      {/if}
+    </div>
+  {:else if store.kvmChangeError}
+    <div class="fleet-notice" role="alert">
+      {store.kvmChangeError}
+      <button class="link" onclick={() => store.kvmChangeError = null}>Dismiss</button>
+    </div>
+  {/if}
+
   {#if kvms.length === 0}
     <p class="empty">
       No KVM connected. A KVM lets us help even when your computer won’t start.
@@ -61,14 +86,14 @@
           <!-- Available to set up. -->
           <div class="sub">A KVM is ready to set up.</div>
           <div class="actions">
-            <button class="btn primary" disabled={store.busy} onclick={() => store.claimKvm(k.node)}>
+            <button class="btn primary" disabled={editing} onclick={() => store.claimKvm(k.node)}>
               Claim this KVM
             </button>
           </div>
         {:else if k.moveFrom}
           <div class="sub">Linked to {k.assignedHost?.label}. This KVM is plugged into <strong>this computer</strong>.</div>
           <div class="actions">
-            <button class="btn primary" disabled={store.busy} onclick={() => store.attachKvmHere(k.node)}>
+            <button class="btn primary" disabled={editing} onclick={() => store.attachKvmHere(k.node)}>
               Move it here
             </button>
             <button class="btn ghost" disabled={store.busy} onclick={() => store.dismissAttachPrompt(k.node)}>
@@ -79,7 +104,7 @@
           <!-- Just claimed — ask where it lives. -->
           <div class="sub">Claimed. Is this KVM plugged into <strong>this computer</strong>?</div>
           <div class="actions">
-            <button class="btn primary" disabled={store.busy} onclick={() => store.attachKvmHere(k.node)}>
+            <button class="btn primary" disabled={editing} onclick={() => store.attachKvmHere(k.node)}>
               Yes, it's on this computer
             </button>
             <button class="btn ghost" disabled={store.busy} onclick={() => store.dismissAttachPrompt(k.node)}>
@@ -173,7 +198,7 @@
             </button>
             <button
               class="btn danger"
-              disabled={store.busy}
+              disabled={editing}
               title="Release this KVM. It resets and offers itself for setup again"
               onclick={() => store.promptUnclaim(k.node, k.label)}
             >
@@ -190,13 +215,13 @@
           </div>
           <div class="actions">
             {#if k.assignedHost === null}
-              <button class="btn" disabled={store.busy} onclick={() => store.attachKvmHere(k.node)}>
+              <button class="btn" disabled={editing} onclick={() => store.attachKvmHere(k.node)}>
                 It's on this computer
               </button>
             {/if}
             <button
               class="btn danger"
-              disabled={store.busy}
+              disabled={editing}
               title="Release this KVM. It resets and offers itself for setup again"
               onclick={() => store.promptUnclaim(k.node, k.label)}
             >
@@ -242,6 +267,18 @@
 
   /* The empty state. Reads as information, not a pitch: same muted tone as the
      card's other secondary text, no accent colour, no call-to-action styling. */
+  .fleet-notice {
+    padding: .6rem .75rem;
+    border-left: 2px solid #c3acff;
+    font-size: .88rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .fleet-notice p {
+    margin: .18rem 0 0;
+    color: var(--ink-soft);
+  }
+  .fleet-notice[role="alert"] { border-color: #f2b359; }
   .empty {
     margin: 0;
     color: var(--ink-soft);

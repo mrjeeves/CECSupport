@@ -49,6 +49,31 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: test
         run: cargo test --workspace
+      - name: Resolve the pinned Windows dock SDK
+        if: matrix.os == 'windows-latest'
+        id: dock
+        shell: pwsh
+        run: |
+          $manifest = Get-Content gui/src-tauri/Cargo.toml -Raw
+          if ($manifest -notmatch '(?m)^cec-dock-sdk = .*rev = "([0-9a-f]{40})"') { throw "Missing SDK pin" }
+          "rev=$($Matches[1])" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        if: matrix.os == 'windows-latest'
+        with:
+          repository: mrjeeves/CECSupport
+          ref: ${{ steps.dock.outputs.rev }}
+          path: target/sdk
+          sparse-checkout: cec-dock-sdk
+          persist-credentials: false
+      - name: Test the Windows main window and Applications drawer
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          cmake -S gui/tests -B target/dock-test -A x64 "-DCEC_DOCK_SDK=$PWD/target/sdk/cec-dock-sdk"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build target/dock-test --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir target/dock-test -C Release --output-on-failure --no-tests=error
       - name: Sidecar target selection tests
         shell: bash
         run: |

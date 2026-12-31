@@ -2,6 +2,7 @@
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
   import { app } from "../ams/workspace.svelte";
+  import { library } from "../ams/security.svelte";
   import { frame } from "../ams/upstream/window-frame.svelte";
   import PerformanceSection from "../ams/upstream/ui/settings/PerformanceSection.svelte";
   import FontSizeSlider from "../ams/upstream/ui/settings/FontSizeSlider.svelte";
@@ -62,6 +63,7 @@
   <nav class="tabs" aria-label="Settings sections">
     <button class:active={tab === "general"} onclick={() => store.openSettings()}>General</button>
     <button class:active={tab === "startup"} onclick={() => store.openSettings("startup")}>Startup</button>
+    <button class:active={tab === "security"} onclick={() => store.openSettings("security")}>Security</button>
     <button class:active={tab === "performance"} onclick={() => app.openSettings("performance")}>Performance</button>
     <button class:active={tab === "updates"} onclick={() => { store.openSettings("updates"); void store.loadUpdateStatus(); }}>Updates</button>
   </nav>
@@ -102,7 +104,7 @@
         />
         <span>Use system title bars</span>
       </label>
-      <p class="desc">Quit and reopen CEC Support to apply this to all windows.</p>
+      <p class="desc">Quit and reopen Critical Support to apply this to all windows.</p>
     </section>
   {/if}
 
@@ -110,7 +112,7 @@
   <section class="card block">
     <h3>Background service</h3>
     <p class="desc">
-      Keeps CEC Support connected after a restart, so your technician can finish a repair that
+      Keeps Critical Support connected after a restart, so your technician can finish a repair that
       needs the computer to reboot. You stay in control: every connection still needs your
       approval.
     </p>
@@ -140,7 +142,7 @@
   <section class="card block">
     <h3>Startup</h3>
     <p class="desc">
-      When CEC Support opens with this computer. The default keeps a repair
+      When Critical Support opens with this computer. The default keeps a repair
       going across a restart: while your technician still has access, the app
       comes back on its own after you log in.
     </p>
@@ -200,6 +202,32 @@
     </label>
   </section>
 
+  {:else if tab === "security"}
+    <section class="card block">
+      <h3>Protect {app.inFleet ? "your fleet" : "this computer"}</h3>
+      <p class="desc">
+        {#if app.inFleet}
+          Use a Fleet PIN to protect settings and optionally lock the app when idle.
+          Owners can require approval for device changes and let managers approve with their own PIN.
+        {:else}
+          Set a PIN for this computer and choose when Critical Support locks.
+          Fleet, Owner and Manager PINs become available according to your role when you join a fleet.
+        {/if}
+      </p>
+      <p class="desc">
+        {#if !library.ready}
+          Checking PIN settings…
+        {:else if library.policy}
+          PIN active · {library.policy.screenLock === false ? "Lock screen off"
+            : library.policy.idle ? "Lock after " + library.policy.idle + " min" : "Manual lock"}
+        {:else}
+          No PIN set
+        {/if}
+        {library.ready && store.fleetProtected ? " · Fleet Authenticator enabled" : ""}
+      </p>
+      <button class="btn primary" disabled={!isTauri() || !library.ready} onclick={() => store.showSecurity()}>Open Security</button>
+      <p class="desc">Save a recovery file during setup. You can also make a password-protected email backup. Never give a technician your PIN or recovery file.</p>
+    </section>
   {:else if tab === "performance"}
 
   <section class="card block" aria-label="Performance settings">
@@ -218,7 +246,7 @@
   <section class="card block">
     <h3>Updates</h3>
     <p class="desc">
-      CEC Support keeps itself up to date so your technician is always working with a version
+      Critical Support keeps itself up to date so your technician is always working with a version
       that matches theirs. It checks quietly in the background — you don't have to do anything.
     </p>
 
@@ -278,7 +306,7 @@
 
       {#if managed}
         <p class="muted">
-          This copy of CEC Support can't replace its own files — it was installed for all users,
+          This copy of Critical Support can't replace its own files — it was installed for all users,
           or through a package manager. It still checks for new versions and will tell you when
           one is out; installing it means running the installer again.
         </p>
@@ -289,7 +317,7 @@
             checked={update.enabled}
             onchange={(e) => void store.setUpdatePrefs({ enabled: e.currentTarget.checked })}
           />
-          <span>Keep CEC Support up to date automatically</span>
+          <span>Keep Critical Support up to date automatically</span>
         </label>
       {/if}
 
@@ -298,7 +326,7 @@
   </section>
 
   <footer class="ver">
-    CEC Support{store.version ? ` v${store.version}` : ""}
+    Critical Support{store.version ? ` v${store.version}` : ""}
     · by Critical Error Computing
   </footer>
   {/if}

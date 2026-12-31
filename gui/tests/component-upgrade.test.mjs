@@ -33,6 +33,15 @@ test("an older support install updates the live node and mesh and leaves newer t
   const { store } = await server.ssrLoadModule("/src/store.svelte.ts");
   t.after(() => store.destroy());
 
+  // A missing policy or a preview must leave installed components alone,
+  // even while the running service is temporarily unavailable.
+  rows.push({ id: "cec_service", current: null, pinned: "0.3.9" });
+  assert.equal(await store.repairInstalledComponents(), true);
+  store.updateInfo = { automatic_repairs: false };
+  assert.equal(await store.repairInstalledComponents(), true);
+  assert.deepEqual(repairs, []);
+  rows.pop();
+  store.updateInfo = { automatic_repairs: true };
   assert.equal(await store.repairInstalledComponents(), true);
   assert.deepEqual(repairs, ["allmystuff", "myownmesh"]);
   assert.deepEqual(store.componentVersions.map(r => r.current), ["0.5.0", "0.4.0", "0.5.1"]);

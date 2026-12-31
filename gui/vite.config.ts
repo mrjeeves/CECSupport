@@ -23,6 +23,7 @@ export default defineConfig({
     watch: { ignored: ["**/src-tauri/**"] },
   },
   build: {
+    rollupOptions: { input: ["index.html", "security.html"] },
     target: "es2022",
     sourcemap: true,
   },
