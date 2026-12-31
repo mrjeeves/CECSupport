@@ -1014,7 +1014,13 @@ struct Dock {
             UINT flags=SWP_NOACTIVATE|SWP_SHOWWINDOW|SWP_NOOWNERZORDER;
             // SetWindowPlacement first applies the normal rectangle, then
             // maximizes. Keep the first move hidden on a cold takeover.
-            if(maximized&&behindFrame&&!aligned&&!IsWindowVisible(root))flags&=~SWP_SHOWWINDOW;
+            if(maximized&&behindFrame&&!aligned){
+                // A host can reveal its parked window before requesting the
+                // switch. Keep the outgoing frame visible while Windows
+                // applies the incoming restore bounds, even in that case.
+                if(IsWindowVisible(root))ShowWindow(root,SW_HIDE);
+                flags&=~SWP_SHOWWINDOW;
+            }
             if(aligned)flags|=SWP_NOMOVE|SWP_NOSIZE;
             if(!prior||!IsWindowVisible(prior))flags|=SWP_NOZORDER;
             if(!SetWindowPos(root,prior,r.left,r.top,r.right-r.left,r.bottom-r.top,flags))
