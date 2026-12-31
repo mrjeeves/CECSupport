@@ -178,6 +178,14 @@ pub(super) async fn credential_wrap(
     credential::credential_wrap(slot, value, seal).await
 }
 
+// Only the authenticator can request a backup. The native AMS picker owns
+// the path and verifies the saved bytes before the UI can activate a PIN.
+#[tauri::command]
+pub(super) async fn save_pin_backup(window: WebviewWindow, data: String) -> Result<bool, String> {
+    dedicated(&window)?;
+    super::pin_backup::save_pin_backup(window, data).await
+}
+
 async fn rpc(state: &AppState, command: &str, args: Value) -> Result<Value, String> {
     state
         .node

@@ -51,7 +51,7 @@ test("security records follow scope changes and reject stale writes", async () =
   assert.equal(library.ready, true);
   assert.equal(library.policy.id, policy.id);
   const before = library.policy;
-  await library.savePolicy(null, before);
+  await assert.rejects(library.savePolicy(null, before), /confirm your PIN settings/);
   assert.deepEqual(calls.at(-1), { scope: "", change: {id:":security/policy", value:null} });
   scope = "previous";
   const previous = library.refresh();
@@ -64,6 +64,54 @@ test("security records follow scope changes and reject stale writes", async () =
   assert.equal(library.policy.id, policy.id);
   await assert.rejects(library.savePolicy(null, {}), /changed/);
   await assert.rejects(library.recordFailure({source:"device"}, 0, "previous"), /changed/);
+});
+
+test("PIN confirmation checks the winning settings even when a refresh races the write", async () => {
+  const library = new security.SecurityLibrary();
+  const { createPin, initialOptions } = await server.ssrLoadModule("/src/ams/upstream/security.ts");
+  const { policy } = await createPin("619482", { ...initialOptions, screenLock: false });
+  const context = { network_id: "fleet", me: "local", members: [] };
+  const result = value => ({ records: value ? [{id:":security/policy",value}] : [], protected: false });
+  let active = null, release;
+  window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+    if (command === "security_context") return context;
+    assert.equal(command, "security_records");
+    if (args.change?.value?.screenLock) return new Promise(done => { release = done; });
+    if (args.change) active = args.change.value;
+    return result(active);
+  };
+  await library.refresh();
+  await library.savePolicy(policy, null);
+  assert.deepEqual(library.policy, policy);
+  const attempted = { ...policy, screenLock: true };
+  const write = library.savePolicy(attempted, library.policy);
+  await new Promise(done => setImmediate(done));
+  active = { ...attempted, idle: 15 };
+  await library.refresh();
+  release(result(attempted));
+  await assert.rejects(write, /confirm your PIN settings/);
+  assert.equal(library.policy.idle, 15);
+  await library.savePolicy(null, library.policy);
+  assert.equal(library.policy, null);
+});
+
+test("Owner PIN activation requires the signed settings to survive the save", async () => {
+  const library = new security.SecurityLibrary();
+  const requested = {body:"new policy", signer:"local", signature:"test signature"};
+  let saved = null;
+  window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+    if (command === "security_context") return {network_id:"fleet", me:"local", members:[]};
+    assert.equal(command, "security_records");
+    if (args.change) assert.deepEqual(args.change, {id:":security/owners",value:requested});
+    return {records:saved ? [{id:":security/owners",value:saved}] : [], protected:!!saved};
+  };
+  await library.refresh();
+  await assert.rejects(library.saveOwners(requested), /confirm your Owner PIN/);
+  saved = {...requested, body:"another owner's change"};
+  await assert.rejects(library.saveOwners(requested), /confirm your Owner PIN/);
+  saved = {...requested};
+  await library.saveOwners(requested);
+  assert.deepEqual(library.ownerEnvelope, requested);
 });
 
 test("email drafts include only a password-protected backup, never a recipient or passphrase", async () => {

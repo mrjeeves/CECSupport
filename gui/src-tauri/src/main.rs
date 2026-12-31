@@ -51,6 +51,8 @@ mod fleet_approval;
 mod gpu_diagnostics;
 #[path = "../../src/ams/upstream/native/performance_monitor.rs"]
 mod performance_monitor;
+#[path = "../../src/ams/upstream/native/pin_backup.rs"]
+mod pin_backup;
 mod security;
 #[allow(dead_code)]
 mod performance_settings {
@@ -2920,6 +2922,7 @@ fn run_gui() -> ExitCode {
             reveal_main_window(app);
         }))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin({
             // Keep managing the existing login item after the display rename.
@@ -2976,6 +2979,7 @@ fn run_gui() -> ExitCode {
             security::open_security,
             security::connect_authenticator,
             security::credential_wrap,
+            security::save_pin_backup,
             security::security_context,
             security::security_records,
             security::app_pin_status,

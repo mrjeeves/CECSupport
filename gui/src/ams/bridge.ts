@@ -13,6 +13,7 @@ export const isMobile = () => false;
 export const onOwned = (cb: () => void) => listen("allmystuff://owned", cb);
 export const onApps = (cb: () => void) => listen("allmystuff://apps", cb);
 export const appPinStatus = () => invoke<{scope: string; configured: boolean}>("app_pin_status");
+export const savePinBackup = (data: string) => invoke<boolean>("save_pin_backup", {data});
 export const ownerPolicy = <T>(input: unknown) => invoke<T>("owner_policy", {input});
 export const answerOwner = (answer: unknown) => invoke<void>("owner_answer", {answer});
 export const fleetMfaDisable = (code: string) => invoke<void>("fleet_mfa_disable", {code});

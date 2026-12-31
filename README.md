@@ -82,9 +82,13 @@ keeps its own protected enrollment data. If the same device was enrolled
 through another app, use that app to sign or arrange a new enrollment with
 another owner. Keep an enrolled owner available throughout any change.
 
-Save the original JSON recovery file when setting a Device, Fleet or Owner PIN.
-Choose that file again to activate the PIN. For an optional second copy, select
-**Email an encrypted backup** after downloading. Use a separate passphrase
+When setting a Device, Fleet or Owner PIN, choose **Continue to recovery file**.
+For an optional second copy, check **Prepare an encrypted email backup after saving**.
+Choose a new JSON filename in the save dialog. Support verifies the saved
+file before activating the PIN. Cancelling leaves the previous settings intact.
+Check the saved lock setting separately from the PIN status.
+
+If you chose an email backup, use a separate passphrase
 and keep it in a password manager. Open the saved draft in your mail app,
 address it to yourself and send it. If drafts open read-only, attach the
 encrypted ZIP manually. Support never sends mail. Extract the JSON with an
@@ -94,7 +98,7 @@ technician.
 
 ## Hybrid post-quantum key exchange
 
-This branch uses [AllMyStuff v0.6.29](https://github.com/mrjeeves/AllMyStuff/tree/v0.6.29)
+This branch uses [AllMyStuff v0.6.30](https://github.com/mrjeeves/AllMyStuff/tree/v0.6.30)
 and [MyOwnMesh v0.4.14](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.14).
 On compatible desktop connections, MyOwnMesh combines X25519 and ML-KEM-768
 in a TLS 1.3 handshake on the ordered WebRTC data channel. This helps protect

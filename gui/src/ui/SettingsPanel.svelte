@@ -214,7 +214,17 @@
           Fleet, Owner and Manager PINs become available according to your role when you join a fleet.
         {/if}
       </p>
-      <p class="desc">{library.policy ? "PIN active" : "No PIN set"}{store.fleetProtected ? " · Fleet Authenticator enabled" : ""}</p>
+      <p class="desc">
+        {#if !library.ready}
+          Checking PIN settings…
+        {:else if library.policy}
+          PIN active · {library.policy.screenLock === false ? "Lock screen off"
+            : library.policy.idle ? "Lock after " + library.policy.idle + " min" : "Manual lock"}
+        {:else}
+          No PIN set
+        {/if}
+        {library.ready && store.fleetProtected ? " · Fleet Authenticator enabled" : ""}
+      </p>
       <button class="btn primary" disabled={!isTauri() || !library.ready} onclick={() => store.showSecurity()}>Open Security</button>
       <p class="desc">Save a recovery file during setup. You can also make a password-protected email backup. Never give a technician your PIN or recovery file.</p>
     </section>

@@ -16,20 +16,28 @@ const hostOverrides = {
   "native/credential.rs": [
     ["#[tauri::command]\npub async fn credential_wrap", "pub async fn credential_wrap"],
   ],
+  "native/pin_backup.rs": [
+    ["#[tauri::command]\npub(crate) async fn save_pin_backup", "pub(crate) async fn save_pin_backup"],
+  ],
   // Use the native AMS security surfaces, with navigation inside Support.
   "ui/Security.svelte": [
-    ["Anyone with it can unlock AMS.", "Anyone with it can unlock the app."],
     [/the AMS lock screen/g, "the app lock screen"],
     ["Lock every AMS window.", "Lock Support and AllMyStuff windows."],
-    ["Leave off to keep other apps open when AMS is idle.", "Leave off to require the PIN only for Security."],
+    ["Leave off to keep other apps open when AMS is idle.", "Leave off to keep other windows open while Security stays protected."],
     ["Lock after AMS is idle", "Lock after inactivity"],
-    ['import { builtInKey } from "../app-options.svelte";', 'import RecoveryEmail from "../../RecoveryEmail.svelte";'],
+    ['import { builtInKey } from "../app-options.svelte";', ""],
+    ['import PinBackup from "./settings/PinBackup.svelte"', 'import PinBackup from "../../PinBackupWithEmail.svelte"'],
     ['app.openAppSettings(builtInKey("security"))', 'app.openSecurityRecovery()'],
-    ["{#if recoveryDownload}", '{#if recoveryDownload && pending}\n      <RecoveryEmail file={pending.file} />'],
   ],
   "ui/settings/FleetAuthenticator.svelte": [
-    ['import { supportsPasskeys }', 'import RecoveryEmail from "../../../RecoveryEmail.svelte";\n  import { supportsPasskeys }'],
-    ["{#if downloaded}", "{#if downloaded}\n          <RecoveryEmail file={pending.file} owner />"],
+    ['import PinBackup from "./PinBackup.svelte"', 'import PinBackup from "../../../PinBackupWithEmail.svelte"'],
+  ],
+  "ui/settings/PinBackup.svelte": [
+    ["Anyone with this file can unlock AMS.", "Anyone with this file can unlock the app."],
+    ["AMS will verify it", "Critical Support will verify it"],
+  ],
+  "ui/settings/PinCards.svelte": [
+    ["The AMS lock screen is optional.", "The app lock screen is optional."],
   ],
   "ui/OwnerDevicesMenu.svelte": [
     ["Manage devices", "Device details"],
@@ -133,6 +141,7 @@ const frontend = [
   "ui/OwnerDevicesMenu.svelte", "ui/OwnerPrompt.svelte", "ui/settings/OwnerActivity.svelte",
   "ui/settings/FleetAuthenticator.svelte", "ui/settings/SecuritySwitch.svelte",
   "ui/settings/PinCards.svelte", "ui/settings/PinMark.svelte",
+  "ui/settings/PinBackup.svelte", "browser/browser-file-save.ts",
   "window-frame.svelte.ts", "window-refresh.ts", "window-close.ts", "app-icon-format.ts",
   "ui/WindowBar.svelte", "ui/WindowControls.svelte",
   "ui/WindowIcon.svelte", "ui/tasks/AppIcon.svelte", "fleet-apps.ts", "ui/RefreshButton.svelte",
@@ -146,7 +155,7 @@ const frontend = [
   "ui/settings/PerformanceSection.svelte",
 ];
 const native = [
-  "credential.rs",
+  "credential.rs", "pin_backup.rs",
   "performance_monitor.rs", "performance_settings.rs", "performance_window.rs",
   "secondary_window.rs", "traffic_capture.rs", "window_behavior.rs", "window_frame/linux.rs",
 ];

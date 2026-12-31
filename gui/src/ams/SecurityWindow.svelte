@@ -6,6 +6,13 @@
   import Security from "./upstream/ui/Security.svelte";
   import PinGuard from "./upstream/ui/PinGuard.svelte";
   import OwnerPrompt from "./upstream/ui/OwnerPrompt.svelte";
+  import { setBackupPrompt } from "./PinBackupWithEmail.svelte";
+  import RecoveryEmail from "./RecoveryEmail.svelte";
+
+  let email = $state<RecoveryEmail>();
+  setBackupPrompt((file, owner) => {
+    if (library.ready && !deviceLock.locked) email?.open(file, owner);
+  });
 
   onMount(() => library.connect());
   onMount(() => desk.connect(library, true));
@@ -27,6 +34,7 @@
   {#if library.ready && !deviceLock.locked}
     {#key JSON.stringify([library.securityScope, library.context?.me, library.recovery])}
       <Security {library} settings={library.recovery} />
+      <RecoveryEmail bind:this={email} />
     {/key}
     <OwnerPrompt />
   {/if}

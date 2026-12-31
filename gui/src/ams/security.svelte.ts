@@ -32,6 +32,7 @@ export class SecurityLibrary {
   mfa = $state(false);
   message = $state("");
   private sequence = 0;
+  private generation = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private closed = false;
 
@@ -45,7 +46,10 @@ export class SecurityLibrary {
     // Stable references let AMS reject an edit when its original policy changed.
     if (switched || JSON.stringify(policy ?? null) !== JSON.stringify(this.policy)) this.policy = policy ?? null;
     if (switched || JSON.stringify(envelope) !== JSON.stringify(this.ownerEnvelope)) this.ownerEnvelope = envelope;
-    if (switched) this.recovery = this.mfa = false;
+    if (switched) {
+      this.generation++;
+      this.recovery = this.mfa = false;
+    }
     this.context = context;
     this.incidents = rows.flatMap(row => {
       if (!row.id.startsWith(failurePrefix)) return [];
@@ -95,6 +99,7 @@ export class SecurityLibrary {
     });
     return () => {
       this.closed = true;
+      this.generation++;
       this.sequence++;
       clearTimeout(this.timer);
       for (const stop of stops) void stop.then(fn => fn()).catch(() => {});
@@ -104,17 +109,34 @@ export class SecurityLibrary {
   private async write(id: string, value: unknown, scope = this.securityScope) {
     const context = this.context;
     if (!this.ready || !context || this.securityScope !== scope) throw Error(changed);
+    const generation = this.generation;
     const sequence = ++this.sequence;
     const snapshot = await this.records(scope, { id, value });
     if (sequence === this.sequence) this.read(snapshot, context);
     else await this.refresh();
-    if (!this.ready || scope !== this.securityScope || context.me !== this.context?.me) throw Error(changed);
+    if (generation !== this.generation || !this.ready || scope !== this.securityScope) throw Error(changed);
   }
 
-  saveOwners(envelope: Envelope) { return this.write(owners, envelope); }
+  // The node announces the library change before the write returns. Check
+  // the winning snapshot before offering a backup or reporting activation.
+  async saveOwners(envelope: Envelope) {
+    await this.write(owners, envelope);
+    const saved = this.ownerEnvelope as Envelope | null;
+    if (saved?.body !== envelope.body || saved.signer !== envelope.signer || saved.signature !== envelope.signature) {
+      throw Error("Couldn’t confirm your Owner PIN settings. Check Security before trying again.");
+    }
+  }
+
   async savePolicy(policy: Policy | null, expected: Policy | null) {
     if (this.policy !== expected) throw Error(changed);
     await this.write(policyId, policy);
+    const saved = this.policy;
+    const matches = policy === null
+      ? saved === null
+      : saved && (Object.keys(policy) as (keyof Policy)[]).every(key => policy[key] === saved[key]);
+    if (!matches) {
+      throw Error("Couldn’t confirm your PIN settings. Check Security before trying again.");
+    }
   }
   recordFailure(report: Failure, slot: number, scope: string) {
     return this.write(failurePrefix + report.source + "/" + slot, report, scope);
