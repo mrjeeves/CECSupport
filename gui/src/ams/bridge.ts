@@ -10,6 +10,18 @@ import type {
 export { isTauri };
 export type { ServiceStatus } from "../types";
 export const isMobile = () => false;
+export const onOwned = (cb: () => void) => listen("allmystuff://owned", cb);
+export const onApps = (cb: () => void) => listen("allmystuff://apps", cb);
+export const appPinStatus = () => invoke<{scope: string; configured: boolean}>("app_pin_status");
+export const ownerPolicy = <T>(input: unknown) => invoke<T>("owner_policy", {input});
+export const answerOwner = (answer: unknown) => invoke<void>("owner_answer", {answer});
+export const fleetMfaDisable = (code: string) => invoke<void>("fleet_mfa_disable", {code});
+export const sendBundle = (scope: string, peer: string, packet: unknown) =>
+  invoke<void>("app_bundle_send", {scope, peer, packet});
+export const meshIdentity = async () => {
+  const { me } = await invoke<{me:string}>("security_context");
+  return { pubkey: me, device_id: me, label: "" };
+};
 export async function setWindowTitle(title: string) {
   if (!isTauri()) return;
   try {

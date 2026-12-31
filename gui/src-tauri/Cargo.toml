@@ -38,6 +38,9 @@ sha2 = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dependencies]
+base64 = "0.22"
+ring = "0.17"
+zeroize = "1"
 # `tray-icon` keeps CEC Support reachable from the notification area while it
 # waits in the background for a technician.
 tauri = { version = "2", features = ["tray-icon"] }
@@ -58,13 +61,13 @@ tauri-plugin-single-instance = "2"
 # these resolve wherever that tag is reachable; bump all five together with
 # `.allmystuff-rev`, which pins the `allmystuff-serve` sidecar to the same
 # release (see build.rs — it stamps the tag in as ALLMYSTUFF_PIN).
-allmystuff-node = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.28" }
-allmystuff-inventory = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.28" }
-allmystuff-protocol = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.28" }
+allmystuff-node = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.29" }
+allmystuff-inventory = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.29" }
+allmystuff-protocol = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.29" }
 # The CEC wire contract + Support-ID derivation, and the three-choice consent
 # store — the customer's per-technician approvals.
-allmystuff-cec-protocol = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.28" }
-allmystuff-cec-consent = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.28" }
+allmystuff-cec-protocol = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.29" }
+allmystuff-cec-consent = { git = "https://github.com/mrjeeves/AllMyStuff", tag = "v0.6.29" }
 
 # The client's OWN OS-service installer (never AllMyStuff's), so installing the
 # background service never clobbers an existing AllMyStuff install.
@@ -111,13 +114,16 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
 tokio = { version = "1", features = ["io-util", "process"] }
 gtk = "0.18"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSResponder", "NSWindow", "objc2-core-foundation"] }
 
 [target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", features = ["windows-native"] }
 webview2-com = "0.38"
 windows-service = "0.7"
 windows-sys = { version = "0.60", features = [

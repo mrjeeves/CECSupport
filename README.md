@@ -57,14 +57,44 @@ Linux build targets, release order, and desktop runtime checks are in
    individual tools or **Fix All**. On Linux, the Toolbox shows the available
    system, storage, networking, and desktop tools.
 
-It is **customer-only**. It never browses or dials anyone (that's the
-technician's AllMyStuff app) — no graph, no fleets, no file browser, no
-general-purpose remote terminal. Just: press for help, approve/deny, who's
-connected, revoke, maintenance tools, updates, and autostart.
+Critical Support is **customer-only**. Technicians use AllMyStuff to dial
+the support number. PINs and recovery files are never part of that exchange.
+
+## Security and recovery
+
+Open **Security & PINs** on Overview or **Settings → Security → Open Security**.
+Critical Support includes the AllMyStuff Security window. It works without
+installing the full AllMyStuff desktop app.
+
+* **Device or Fleet PIN** protects Security and can also lock the app after
+  inactivity. A standalone device uses its own settings until it joins a fleet.
+  Review the lock setting before enabling it across a fleet. Services keep running.
+* **Owner PIN** lets enrolled owners set approval rules, review requests and
+  issue authenticator codes. Keep Security open to receive approval requests.
+  A protected KVM claim or removal opens the authenticator before dispatch.
+  Requests expire after two minutes. A separate technician request still
+  needs the usual consent.
+* **Manager PIN** is registered on one manager device for actions owners delegate.
+  Limited devices do not gain management rights.
+
+Support and AllMyStuff use the same node and fleet policy. Each app profile
+keeps its own protected enrollment data. If the same device was enrolled
+through another app, use that app to sign or arrange a new enrollment with
+another owner. Keep an enrolled owner available throughout any change.
+
+Save the original JSON recovery file when setting a Device, Fleet or Owner PIN.
+Choose that file again to activate the PIN. For an optional second copy, select
+**Email an encrypted backup** after downloading. Use a separate passphrase
+and keep it in a password manager. Open the saved draft in your mail app,
+address it to yourself and send it. If drafts open read-only, attach the
+encrypted ZIP manually. Support never sends mail. Extract the JSON with an
+AES-compatible ZIP tool before recovery. Owner recovery requires an enrolled
+owner device. Never share a recovery file, PIN or backup passphrase with a
+technician.
 
 ## Hybrid post-quantum key exchange
 
-This branch uses [AllMyStuff v0.6.28](https://github.com/mrjeeves/AllMyStuff/tree/v0.6.28)
+This branch uses [AllMyStuff v0.6.29](https://github.com/mrjeeves/AllMyStuff/tree/v0.6.29)
 and [MyOwnMesh v0.4.14](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.14).
 On compatible desktop connections, MyOwnMesh combines X25519 and ML-KEM-768
 in a TLS 1.3 handshake on the ordered WebRTC data channel. This helps protect

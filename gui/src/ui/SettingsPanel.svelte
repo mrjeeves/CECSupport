@@ -2,6 +2,7 @@
   import { store } from "../store.svelte";
   import { isTauri } from "../tauri";
   import { app } from "../ams/workspace.svelte";
+  import { library } from "../ams/security.svelte";
   import { frame } from "../ams/upstream/window-frame.svelte";
   import PerformanceSection from "../ams/upstream/ui/settings/PerformanceSection.svelte";
   import FontSizeSlider from "../ams/upstream/ui/settings/FontSizeSlider.svelte";
@@ -62,6 +63,7 @@
   <nav class="tabs" aria-label="Settings sections">
     <button class:active={tab === "general"} onclick={() => store.openSettings()}>General</button>
     <button class:active={tab === "startup"} onclick={() => store.openSettings("startup")}>Startup</button>
+    <button class:active={tab === "security"} onclick={() => store.openSettings("security")}>Security</button>
     <button class:active={tab === "performance"} onclick={() => app.openSettings("performance")}>Performance</button>
     <button class:active={tab === "updates"} onclick={() => { store.openSettings("updates"); void store.loadUpdateStatus(); }}>Updates</button>
   </nav>
@@ -200,6 +202,22 @@
     </label>
   </section>
 
+  {:else if tab === "security"}
+    <section class="card block">
+      <h3>Protect {app.inFleet ? "your fleet" : "this computer"}</h3>
+      <p class="desc">
+        {#if app.inFleet}
+          Use a Fleet PIN to protect settings and optionally lock the app when idle.
+          Owners can require approval for device changes and let managers approve with their own PIN.
+        {:else}
+          Set a PIN for this computer and choose when Critical Support locks.
+          Fleet, Owner and Manager PINs become available according to your role when you join a fleet.
+        {/if}
+      </p>
+      <p class="desc">{library.policy ? "PIN active" : "No PIN set"}{store.fleetProtected ? " · Fleet Authenticator enabled" : ""}</p>
+      <button class="btn primary" disabled={!isTauri() || !library.ready} onclick={() => store.showSecurity()}>Open Security</button>
+      <p class="desc">Save a recovery file during setup. You can also make a password-protected email backup. Never give a technician your PIN or recovery file.</p>
+    </section>
   {:else if tab === "performance"}
 
   <section class="card block" aria-label="Performance settings">

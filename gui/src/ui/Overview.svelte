@@ -30,6 +30,10 @@
     </div>
   </div>
   <footer>
+    {#if isTauri()}
+      <button onclick={() => store.openSettings("security")}>Security &amp; PINs</button>
+      <span aria-hidden="true">·</span>
+    {/if}
     <button onclick={() => openAllmystuffWorks()}>Powered by <strong>AllMyStuff</strong> <span aria-hidden="true">↗</span></button>
   </footer>
 </div>

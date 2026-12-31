@@ -45,9 +45,13 @@ use serde_json::{json, Value};
 use tauri::{Emitter, Manager, RunEvent, State};
 use tauri_plugin_autostart::ManagerExt;
 
+#[path = "../../src/ams/upstream/native/credential.rs"]
+mod credential;
+mod fleet_approval;
 mod gpu_diagnostics;
 #[path = "../../src/ams/upstream/native/performance_monitor.rs"]
 mod performance_monitor;
+mod security;
 #[allow(dead_code)]
 mod performance_settings {
     pub(crate) fn cec_store() -> Store {
@@ -1392,12 +1396,13 @@ async fn session_snapshot(state: State<'_, AppState>) -> Result<Value, String> {
 /// device confirms by re-advertising its new owner in presence, which the next
 /// snapshot reflects. `node` is the KVM's mesh id.
 #[tauri::command]
-async fn claim_node(state: State<'_, AppState>, node: String) -> Result<Value, String> {
-    state
+async fn claim_node(state: State<'_, AppState>, node: String) -> Result<(), String> {
+    let result = state
         .node
         .request("claim_node", json!({ "node": node }))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    fleet_approval::claim_sent(&result)
 }
 
 /// Point a claimed KVM at the machine it controls. `target` is this computer's
@@ -1780,12 +1785,16 @@ async fn open_kvm_console(
         .map_err(|e| e.to_string())
 }
 
-/// Unclaim a KVM we own — releases our ownership so the appliance resets to its
-/// own joining mesh and offers itself for adoption again. Claiming a KVM makes
-/// the customer its fleet owner, so `fleet_kick` (the eviction + Release) is the
-/// path; a customer's fleet carries no MFA, so no `code` is sent.
+/// The node checks the signed role and waits for any required AMS approval.
+/// Legacy custody codes must accompany the initial request, before Release.
 #[tauri::command]
 async fn fleet_kick(state: State<'_, AppState>, device: String) -> Result<Value, String> {
+    let status = state
+        .node
+        .request("fleet_mfa_status", json!({}))
+        .await
+        .map_err(|_| "Couldn't check fleet security. Check AllMyStuff and try again.")?;
+    fleet_approval::check_custody(&status)?;
     state
         .node
         .request("fleet_kick", json!({ "device": device }))
@@ -2833,6 +2842,22 @@ async fn run_event_pump(app: tauri::AppHandle, node: Arc<NodeClient>) {
         while let Some(ev) = rx.recv().await {
             match ev {
                 NodeEvent::Emit { event, payload } => {
+                    // Support gets a progress notice only. The isolated AMS authenticator
+                    // can register its own private channel while the user has it open.
+                    if event == "allmystuff://owner-request" {
+                        if let Some(notice) = fleet_approval::notice(&payload) {
+                            let _ = app.emit_to("main", "cec://fleet-approval", notice);
+                        }
+                        continue;
+                    }
+                    if event == "allmystuff://app-bundle" {
+                        continue;
+                    }
+                    if event == "allmystuff://owned" {
+                        // Invalidate the roster. The webview doesn't need the fleet key.
+                        let _ = app.emit("allmystuff://owned", ());
+                        continue;
+                    }
                     if event == "cec://request" {
                         let request_key = payload
                             .get("session_id")
@@ -2885,6 +2910,7 @@ fn run_gui() -> ExitCode {
         frame.configure_main(window);
     }
     tauri::Builder::default()
+        .manage(security::Authenticator::default())
         .append_invoke_initialization_script(frame.init_script())
         .manage(frame)
         // One running copy: a second launch hands off to the first and exits,
@@ -2947,6 +2973,17 @@ fn run_gui() -> ExitCode {
             cec_chat_history,
             session_snapshot,
             claim_node,
+            security::open_security,
+            security::connect_authenticator,
+            security::credential_wrap,
+            security::security_context,
+            security::security_records,
+            security::app_pin_status,
+            security::owner_policy,
+            security::owner_answer,
+            security::app_bundle_send,
+            security::fleet_mfa_status,
+            security::fleet_mfa_disable,
             kvm_attach,
             kvm_usb_reassignments,
             kvm_usb_reassign_here,
@@ -2982,6 +3019,9 @@ fn run_gui() -> ExitCode {
             update_set_prefs,
         ])
         .on_window_event(|window, event| {
+            if window.label() == "security" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<security::Authenticator>().disconnect();
+            }
             workspaces::window_event(window, event);
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {

@@ -6,10 +6,14 @@
   import PerformancePopoutHost from "../ams/PerformancePopoutHost.svelte";
   import LegacyToolboxWindow from "./ToolboxWindow.svelte";
   import App from "./App.svelte";
+  import { isTauri } from "../tauri";
+  import { library } from "../ams/security.svelte";
+  import PinGuard from "../ams/upstream/ui/PinGuard.svelte";
 
   const surface = new URLSearchParams(window.location.search);
   const toolbox = surface.has("ams-toolbox") || surface.has("toolbox");
   onMount(frame.connect);
+  onMount(() => isTauri() ? library.connect() : undefined);
   $effect(() => {
     document.documentElement.classList.toggle("mac-titlebar", frame.trafficLights);
     if (toolbox) {
@@ -30,6 +34,8 @@
 {:else}
   <App />
 {/if}
+
+{#if isTauri()}<PinGuard {library} mainWindow={false} />{/if}
 
 <style>
   :global(html.mac-titlebar) { --traffic-lights: 88px; }

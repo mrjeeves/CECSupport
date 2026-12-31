@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "security",
+  "description": "Listen for policy and roster changes in the bundled AMS Security window.",
+  "windows": ["security"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

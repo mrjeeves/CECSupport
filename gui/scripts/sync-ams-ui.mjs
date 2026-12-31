@@ -13,6 +13,42 @@ const output = fileURLToPath(new URL("../src/ams/upstream/", import.meta.url));
 const stamp = join(output, ".revision");
 const sourceStamp = `${revision}:${createHash("sha256").update(readFileSync(new URL(import.meta.url))).digest("hex")}`;
 const hostOverrides = {
+  "native/credential.rs": [
+    ["#[tauri::command]\npub async fn credential_wrap", "pub async fn credential_wrap"],
+  ],
+  // Use the native AMS security surfaces, with navigation inside Support.
+  "ui/Security.svelte": [
+    ["Anyone with it can unlock AMS.", "Anyone with it can unlock the app."],
+    [/the AMS lock screen/g, "the app lock screen"],
+    ["Lock every AMS window.", "Lock Support and AllMyStuff windows."],
+    ["Leave off to keep other apps open when AMS is idle.", "Leave off to require the PIN only for Security."],
+    ["Lock after AMS is idle", "Lock after inactivity"],
+    ['import { builtInKey } from "../app-options.svelte";', 'import RecoveryEmail from "../../RecoveryEmail.svelte";'],
+    ['app.openAppSettings(builtInKey("security"))', 'app.openSecurityRecovery()'],
+    ["{#if recoveryDownload}", '{#if recoveryDownload && pending}\n      <RecoveryEmail file={pending.file} />'],
+  ],
+  "ui/settings/FleetAuthenticator.svelte": [
+    ['import { supportsPasskeys }', 'import RecoveryEmail from "../../../RecoveryEmail.svelte";\n  import { supportsPasskeys }'],
+    ["{#if downloaded}", "{#if downloaded}\n          <RecoveryEmail file={pending.file} owner />"],
+  ],
+  "ui/OwnerDevicesMenu.svelte": [
+    ["Manage devices", "Device details"],
+    ["app.focusNode(device)", "app.showDevice(device)"],
+  ],
+  "ui/PinGuard.svelte": [
+    ['import { notifications } from "../notifications.svelte";', ""],
+    [" && !notifications.loading", ""],
+    ["AllMyStuff is locked", "Critical Support is locked"],
+    ["Starting AllMyStuff", "Starting Critical Support"],
+  ],
+  "owner-desk.svelte.ts": [
+    ["import { meshPolicy, signPolicy,", "import { signPolicy,"],
+    // This host has no browser signing path. Never simulate policy writes.
+    [/}else if\(app\.browserWorkspace\)\{[\s\S]*?}else if\(!import\.meta\.env\.DEV\)throw Error\(blocked\);/, "}else throw Error(blocked);"],
+  ],
+  "device-lock.svelte.ts": [
+    [/function reportDetails\(\) \{[\s\S]*?\n}/, "function reportDetails() { return app.supportDetails(); }"],
+  ],
   "window-frame.svelte.ts": [['title = $state("AllMyStuff")', 'title = $state("Critical Support")']],
   "performance.ts": [["CEC Support and webview", "Critical Support and webview"]],
   // The main window and Toolbox already have their own refresh actions.
@@ -90,6 +126,13 @@ const hostOverrides = {
   ],
 };
 const frontend = [
+  "security.ts", "device-lock.svelte.ts", "window-security.ts", "refresh-flow.ts",
+  "owner-vault.ts", "owner-security.ts", "owner-desk.svelte.ts", "mesh-approval.ts",
+  "incident-capture.svelte.ts", "security-activity.svelte.ts",
+  "ui/PinGuard.svelte", "ui/RefreshProgress.svelte", "ui/Security.svelte",
+  "ui/OwnerDevicesMenu.svelte", "ui/OwnerPrompt.svelte", "ui/settings/OwnerActivity.svelte",
+  "ui/settings/FleetAuthenticator.svelte", "ui/settings/SecuritySwitch.svelte",
+  "ui/settings/PinCards.svelte", "ui/settings/PinMark.svelte",
   "window-frame.svelte.ts", "window-refresh.ts", "window-close.ts", "app-icon-format.ts",
   "ui/WindowBar.svelte", "ui/WindowControls.svelte",
   "ui/WindowIcon.svelte", "ui/tasks/AppIcon.svelte", "fleet-apps.ts", "ui/RefreshButton.svelte",
@@ -103,6 +146,7 @@ const frontend = [
   "ui/settings/PerformanceSection.svelte",
 ];
 const native = [
+  "credential.rs",
   "performance_monitor.rs", "performance_settings.rs", "performance_window.rs",
   "secondary_window.rs", "traffic_capture.rs", "window_behavior.rs", "window_frame/linux.rs",
 ];
@@ -146,8 +190,10 @@ try {
   }
   // Components use the same API names in both hosts. CECSupport's adapter
   // keeps its own customer workflow and forwards local tools to the AMS node.
-  writeFileSync(join(output, "tauri.ts"), 'export * from "../bridge";\n');
-  writeFileSync(join(output, "store.svelte.ts"), 'export { app } from "../workspace.svelte";\n');
+  writeFileSync(join(output, "tauri.ts"), 'export * from "../bridge";\nexport { onBundle, onOwnerRequest } from "../security.svelte";\n');
+  writeFileSync(join(output, "store.svelte.ts"), 'export { app } from "../workspace.svelte";\nexport { canonicalNodeId } from "../security.svelte";\n');
+  writeFileSync(join(output, "app-library.svelte.ts"), 'export type { SecurityLibrary as AppLibrary } from "../security.svelte";\n');
+  writeFileSync(join(output, "notifications.ts"), 'export { notifySecurity as notify } from "../security.svelte";\n');
   writeFileSync(join(output, "ui/CecChatWindow.svelte"), '<script lang="ts">\nimport Chat from "../../../ui/ChatPanel.svelte";\nlet { peer }: { peer: string; embedded?: boolean } = $props();\n</script>\n<Chat {peer} />\n');
   writeFileSync(stamp, sourceStamp);
 } finally {
