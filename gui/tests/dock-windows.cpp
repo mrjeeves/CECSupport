@@ -22,7 +22,7 @@ static cec::Dock *host(int id, UINT_PTR domain)
         return nullptr;
     SendMessageW(root, WM_SETICON, ICON_BIG, (LPARAM)icon);
     auto d = std::make_unique<cec::Dock>();
-    if (!d->attach(root, id, domain))
+    if (!d->attach(root, id, domain) || (id == 4 && !CecMarketplaceAttach(root)))
         return nullptr;
     return d.release();
 }
@@ -62,7 +62,7 @@ int main()
                 CHECK(CecDockArea(a->root, &area));
                 CHECK(mode == 1 ? (area.top > 0 && !area.left)
                                 : (!area.top && area.left == a->px(mode == 2 ? 40 : 218)));
-                CHECK(!a->tray && !b->tray);
+                CHECK(bool(a->tray) == (id == 4) && bool(b->tray) == (id == 3));
                 CHECK(!IsWindowVisible(a->root) && !IsWindowVisible(b->root));
                 for (int i = 0; i < 3; ++i)
                 {

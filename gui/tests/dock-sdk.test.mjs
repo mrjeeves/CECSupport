@@ -26,8 +26,7 @@ function fixture() {
       state.emit = payload => handler({ payload });
       return () => state.stopped++;
     },
-    async invoke(name, ...args) {
-      if (name === "workspace_show_apps") assert.deepEqual(args, []);
+    async invoke(name) {
       if (name === "workspace_mode") return new Promise(resolve => { state.reply = resolve; });
       state.calls.push(name);
     },
@@ -38,15 +37,8 @@ function fixture() {
     document: { documentElement: root, fonts: { ready: Promise.resolve() } },
   });
   state.start = exports.connectWorkspace;
-  state.showApps = exports.showWorkspaceApps;
   return state;
 }
-
-test("Install apps requests native drawer selection without passing an installer or a target", async () => {
-  const f = fixture();
-  await f.showApps();
-  assert.deepEqual(f.calls, ["workspace_show_apps"]);
-});
 
 test("a fresh layout wins over the initial read and readiness waits for the first safe frame", async () => {
   const f = fixture();
@@ -96,12 +88,11 @@ test("missing workspace and unmount before readiness never announce a replacemen
   }
 });
 
-test("the workspace folder matches the connector digest", () => {
-  const pin = readFileSync(new URL("../src-tauri/dock/WorkspacePin.h", import.meta.url), "utf8");
-  for (const prefix of ["", "PREVIOUS_"]) {
-    const digest = pin.match(new RegExp(`^#define ${prefix}WORKSPACE_HASH "([a-f0-9]{64})"`, "m"))?.[1];
-    assert.ok(digest);
-    const path = pin.split("\n").find(line => line.startsWith(`#define ${prefix}WORKSPACE_PATH `));
-    assert.ok(path?.includes("Dock-" + digest.slice(0, 24)));
-  }
+test("Support hosts the pinned Applications drawer without handing off to a peer", () => {
+  const read = path => readFileSync(new URL("../src-tauri/" + path, import.meta.url), "utf8");
+  const rev = read("Cargo.toml").match(/^cec-dock-sdk = .*rev = "([a-f0-9]{40})"/m)?.[1];
+  assert.ok(rev && read("Cargo.lock").includes("rev=" + rev + "#" + rev));
+  const dock = read("src/dock.rs");
+  assert.match(dock, /CecMarketplaceAttach\(root\.0\)/);
+  assert.doesNotMatch(dock, /DrawerSearch|CecDockBindOffer/);
 });

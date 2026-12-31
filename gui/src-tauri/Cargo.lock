@@ -993,6 +993,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cec-dock-sdk"
+version = "0.1.0"
+source = "git+https://github.com/mrjeeves/CECSupport?rev=69cf74a60e916eecfb682131dcf1b77d1e0d9968#69cf74a60e916eecfb682131dcf1b77d1e0d9968"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "cec-support"
 version = "0.3.9"
 dependencies = [
@@ -1002,7 +1010,7 @@ dependencies = [
  "allmystuff-node",
  "allmystuff-protocol",
  "anyhow",
- "cc",
+ "cec-dock-sdk",
  "cec-support-service",
  "cec-support-updater",
  "cec-support-wifi",

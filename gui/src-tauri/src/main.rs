@@ -80,7 +80,10 @@ mod performance_window {
             preference.placement(preference.compact).1.inner_size,
             performance_monitor::WIDGET_SIZE
         );
-        assert_eq!(crate::performance_settings::Settings::default().opacity, 100);
+        assert_eq!(
+            crate::performance_settings::Settings::default().opacity,
+            100
+        );
 
         std::fs::write(&path, r#"{"open":true,"compact":false}"#).unwrap();
         let saved = PerformanceWindow::load_from(Some(path));
@@ -99,6 +102,8 @@ mod secondary_window;
 
 #[cfg(cec_desktop_dock)]
 mod dock;
+#[cfg(cec_desktop_dock)]
+mod drawer;
 
 #[cfg(target_os = "linux")]
 mod toolbox_linux;
@@ -117,16 +122,6 @@ fn workspace_mode(window: tauri::WebviewWindow) -> (&'static str, u32, bool, u32
     }
     let _ = window;
     ("none", 0, false, 0)
-}
-
-#[tauri::command]
-fn workspace_show_apps(window: tauri::WebviewWindow) -> Result<(), String> {
-    #[cfg(cec_desktop_dock)]
-    if window.label() == "main" && dock::show_apps() {
-        return Ok(());
-    }
-    let _ = window;
-    Err("Open Critical Backgrounds or CriticalRGB in this workspace to install apps.".into())
 }
 
 #[tauri::command]
@@ -2913,7 +2908,6 @@ fn run_gui() -> ExitCode {
         })
         .invoke_handler(tauri::generate_handler![
             workspace_mode,
-            workspace_show_apps,
             workspace_ready,
             cec_status,
             cec_online,
@@ -3625,6 +3619,12 @@ COMMANDS:
 }
 
 fn main() -> ExitCode {
+    #[cfg(cec_desktop_dock)]
+    if std::env::args_os().nth(1).as_deref()
+        == Some(std::ffi::OsStr::new("prepare-workspace-setup"))
+    {
+        return drawer::prepare(std::env::args_os().skip(2));
+    }
     configure_service_environment();
     // Every path resolves the CEC app home + clears any stray app-id override
     // before the shared node socket is addressed.

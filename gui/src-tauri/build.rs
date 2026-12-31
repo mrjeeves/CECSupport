@@ -120,19 +120,16 @@ const SIDECARS: &[Sidecar] = &[
 
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(cec_desktop_dock)");
-    if std::env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-msvc") {
-        println!("cargo:rerun-if-changed=dock/Connector.cpp");
-        println!("cargo:rerun-if-changed=dock/WorkspacePin.h");
+    let attributes = tauri_build::Attributes::new();
+    #[cfg(all(windows, target_arch = "x86_64", target_env = "msvc"))]
+    let attributes = if target_triple() == "x86_64-pc-windows-msvc" {
         println!("cargo:rustc-cfg=cec_desktop_dock");
-        cc::Build::new()
-            .cpp(true)
-            .file("dock/Connector.cpp")
-            .define("UNICODE", None)
-            .define("_UNICODE", None)
-            .define("_WIN32_WINNT", "0x0A00")
-            .flags(["/std:c++20", "/EHsc", "/utf-8", "/permissive-"])
-            .compile("cec_connector");
-    }
+        let resources = cec_dock_sdk::compile_support();
+        attributes
+            .windows_attributes(tauri_build::WindowsAttributes::new().append_rc_content(resources))
+    } else {
+        attributes
+    };
     // The runtime uses the target triple to find a dev-staged sidecar name.
     println!("cargo:rustc-env=DAEMON_SIDECAR_TRIPLE={}", target_triple());
     println!("cargo:rerun-if-env-changed=CEC_SKIP_SIDECAR");
@@ -202,7 +199,7 @@ fn main() {
 
     bundle_vc_redist(require);
 
-    tauri_build::build();
+    tauri_build::try_build(attributes).expect("build Tauri resources");
 }
 
 /// Where the bundled Visual C++ redistributable is staged for `bundle.resources`.

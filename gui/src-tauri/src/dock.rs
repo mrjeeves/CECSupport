@@ -10,11 +10,10 @@ use windows_sys::Win32::{
     UI::{
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::{
-            EnumWindows, GetParent, GetPropW, GetWindowLongW, PostMessageW, RegisterWindowMessageW,
-            RemovePropW, SetPropW, SetWindowLongW, SetWindowPos, ShowWindow, GWL_STYLE,
-            HWND_BOTTOM, SIZE_MINIMIZED, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-            SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, WINDOWPOS, WM_NCDESTROY, WM_SIZE,
-            WM_WINDOWPOSCHANGED, WS_CLIPSIBLINGS,
+            GetParent, GetPropW, GetWindowLongW, RegisterWindowMessageW, SetWindowLongW,
+            SetWindowPos, ShowWindow, GWL_STYLE, HWND_BOTTOM, SIZE_MINIMIZED, SWP_FRAMECHANGED,
+            SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, WINDOWPOS,
+            WM_NCDESTROY, WM_SIZE, WM_WINDOWPOSCHANGED, WS_CLIPSIBLINGS,
         },
     },
 };
@@ -35,6 +34,7 @@ extern "system" {
     fn CecDockHeaderHeightAtDpi(width: i32, height: i32, dpi: u32) -> i32;
     fn CecDockFooterHeightAtDpi(dpi: u32) -> i32;
     fn CecDockAttach(root: RawWindow, id: u32) -> i32;
+    fn CecMarketplaceAttach(root: RawWindow) -> i32;
     fn CecDockArea(root: RawWindow, rect: *mut RECT) -> i32;
     fn CecDockUpdate(root: RawWindow, stage: u32);
     fn CecDockResuming(root: RawWindow) -> i32;
@@ -96,6 +96,8 @@ impl Host {
         )
         .max(0) as u32;
         let footer = CecDockFooterHeightAtDpi(GetDpiForWindow(self.root)).clamp(0, 4095) as u32;
+        // The open drawer also owns the left inset when alone. In either
+        // case keep automatic window fitting off until it releases that space.
         let placement = if r.left > 0 {
             6
         } else if r.top > 0 {
@@ -181,72 +183,6 @@ pub fn reveal_parked() {
     }
 }
 
-// The signed installer drawer belongs to registered suite products. Both
-// pinned workspaces accept Support as a tab but decline its marketplace.
-// Follow the SDK's Dock::choose protocol to select an existing sibling.
-// No paths, window handles or installer options come from the WebView.
-struct DrawerSearch {
-    member: RawWindow,
-    group: RawWindow,
-    peer: RawWindow,
-}
-
-impl DrawerSearch {
-    unsafe fn eligible(&self, hwnd: RawWindow) -> bool {
-        matches!(
-            GetPropW(hwnd, windows_sys::w!("CEC.Workspace.1.ID")) as usize,
-            1 | 2 | 5..=8
-        ) && GetPropW(hwnd, windows_sys::w!("CEC.Workspace.1.Member")) == self.member
-            && GetPropW(hwnd, windows_sys::w!("CEC.Workspace.1.Group")) == self.group
-            && !GetPropW(hwnd, windows_sys::w!("CEC.Workspace.1.Parked")).is_null()
-    }
-}
-
-unsafe extern "system" fn find_drawer(hwnd: RawWindow, param: isize) -> i32 {
-    // EnumWindows is synchronous. The caller owns this search until it returns.
-    let search = &mut *(param as *mut DrawerSearch);
-    if search.eligible(hwnd) {
-        search.peer = hwnd;
-        return 0;
-    }
-    1
-}
-
-unsafe fn select_drawer(root: RawWindow) -> bool {
-    let mut search = DrawerSearch {
-        member: GetPropW(root, windows_sys::w!("CEC.Workspace.1.Member")),
-        group: GetPropW(root, windows_sys::w!("CEC.Workspace.1.Group")),
-        peer: std::ptr::null_mut(),
-    };
-    if search.member.is_null()
-        || search.group.is_null()
-        || !GetPropW(root, windows_sys::w!("CEC.Workspace.1.Parked")).is_null()
-        || !GetPropW(root, windows_sys::w!("CEC.Workspace.1.Detach")).is_null()
-    {
-        return false;
-    }
-    EnumWindows(Some(find_drawer), &mut search as *mut DrawerSearch as isize);
-    let changed = RegisterWindowMessageW(windows_sys::w!("CEC.Workspace.1.Changed"));
-    let select = windows_sys::w!("CEC.Workspace.1.Select");
-    if changed == 0
-        || search.peer.is_null()
-        || !search.eligible(search.peer)
-        || SetPropW(root, select, search.peer) == 0
-    {
-        return false;
-    }
-    if PostMessageW(search.peer, changed, 0, 0) == 0 {
-        RemovePropW(root, select);
-        return false;
-    }
-    true
-}
-
-pub fn show_apps() -> bool {
-    HOST.with(|slot| slot.borrow().clone())
-        .is_some_and(|host| unsafe { select_drawer(host.root) })
-}
-
 pub fn attach(app: &tauri::AppHandle) {
     let Some(main) = app.get_webview_window("main") else {
         return;
@@ -271,6 +207,9 @@ pub fn attach(app: &tauri::AppHandle) {
             main,
         };
         HOST.with(|slot| slot.replace(Some(host.clone())));
+        if CecMarketplaceAttach(root.0) == 0 {
+            tracing::warn!("Critical Support Applications drawer unavailable");
+        }
         host.fit();
     }) {
         tracing::warn!("Critical Support window unavailable: {error}");
@@ -339,57 +278,6 @@ mod tests {
             WS_CLIPCHILDREN, WS_POPUP, WS_VISIBLE,
         },
     };
-
-    #[test]
-    fn apps_chooses_only_a_parked_catalog_host_in_our_group() {
-        unsafe {
-            let window = || {
-                let h = CreateWindowExW(
-                    0,
-                    windows_sys::w!("STATIC"),
-                    null_mut(),
-                    WS_POPUP,
-                    0,
-                    0,
-                    100,
-                    80,
-                    null_mut(),
-                    null_mut(),
-                    null_mut(),
-                    null_mut(),
-                );
-                assert!(!h.is_null());
-                h
-            };
-            let root = window();
-            let peer = window();
-            let member = windows_sys::w!("CEC.Workspace.1.Member");
-            let group = windows_sys::w!("CEC.Workspace.1.Group");
-            let id = windows_sys::w!("CEC.Workspace.1.ID");
-            let parked = windows_sys::w!("CEC.Workspace.1.Parked");
-            let select = windows_sys::w!("CEC.Workspace.1.Select");
-            // Private domain and group, never an installed workspace.
-            SetPropW(root, member, root);
-            SetPropW(root, group, root);
-            SetPropW(peer, member, root);
-            SetPropW(peer, group, peer);
-            SetPropW(peer, parked, root);
-            SetPropW(peer, id, 2 as RawWindow);
-            assert!(!select_drawer(root));
-            SetPropW(peer, group, root);
-            SetPropW(peer, id, PRODUCT_ID as RawWindow);
-            assert!(!select_drawer(root));
-            SetPropW(peer, id, 2 as RawWindow);
-            RemovePropW(peer, parked);
-            assert!(!select_drawer(root));
-            assert!(GetPropW(root, select).is_null());
-            SetPropW(peer, parked, root);
-            assert!(select_drawer(root));
-            assert_eq!(GetPropW(root, select), peer);
-            DestroyWindow(peer);
-            DestroyWindow(root);
-        }
-    }
 
     #[test]
     fn grip_stays_above_content_after_resize_and_undock() {

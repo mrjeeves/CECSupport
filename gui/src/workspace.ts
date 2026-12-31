@@ -3,10 +3,6 @@ import { listen } from "@tauri-apps/api/event";
 
 type Mode = ["none" | "standalone" | "grouped", number, boolean, number];
 
-export function showWorkspaceApps() {
-  return invoke<void>("workspace_show_apps");
-}
-
 // The browser, popouts and support sessions never bind a workspace.
 export function connectWorkspace(firstFrame: Promise<void> = Promise.resolve()) {
   let active = true;

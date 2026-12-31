@@ -27,8 +27,10 @@ repository = "https://github.com/mrjeeves/CECSupport"
 name = "cec-support"
 path = "src/main.rs"
 
+[target.x86_64-pc-windows-msvc.build-dependencies]
+cec-dock-sdk = { git = "https://github.com/mrjeeves/CECSupport", rev = "69cf74a60e916eecfb682131dcf1b77d1e0d9968" }
+
 [build-dependencies]
-cc = "1"
 tauri-build = { version = "2", features = [] }
 # Sidecar download verification: build.rs checks each fetched release asset
 # against its published `.sha256` before bundling it.
