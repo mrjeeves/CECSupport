@@ -1,0 +1,17 @@
+{
+  "schema": "cec-apps-v1",
+  "apps": [
+    {
+      "key": "criticalrgb",
+      "title": "CriticalRGB",
+      "page": "critical-rgb",
+      "about": "Build a 3D preview of your PC, map lights to devices and try lighting effects before saving a profile."
+    },
+    {
+      "key": "drift",
+      "title": "Critical Backgrounds",
+      "page": "critical-backgrounds",
+      "about": "Choose a different live wallpaper for each display. Pause playback during games or when a window covers the screen."
+    }
+  ]
+}

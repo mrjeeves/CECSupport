@@ -1,0 +1,118 @@
+/* CDS feedback panel. Hosts position the panel and own draft/copy consent. */
+[data-cds-feedback] {
+  --cds-ink: #ff82be;
+  --cds-fill: #341127;
+  --cds-stroke: #bc3679;
+  --cds-hover: #56223f;
+  width: min(318px, calc(100vw - 16px)) !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  padding: 15px 16px !important;
+  border: 1px solid #423e5d !important;
+  border-radius: 12px !important;
+  background: #10101f !important;
+  box-shadow: 0 12px 36px #01011080 !important;
+  color: #f4f3ff !important;
+  color-scheme: dark;
+  font: 500 14px/20px var(--cds-body, Saira), sans-serif !important;
+  text-align: left !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  overflow: auto !important;
+  scrollbar-width: thin;
+  container-type: inline-size;
+}
+[data-cds-feedback="beta"] {
+  --cds-ink: #95dbff;
+  --cds-fill: #142034;
+  --cds-stroke: #3f6384;
+  --cds-hover: #213b57;
+}
+[data-cds-feedback] :is([data-cds-title], [data-cds-message], [data-cds-row], [data-cds-note]) {
+  display: block !important;
+  box-sizing: border-box !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  width: auto !important;
+  white-space: normal !important;
+  text-align: left !important;
+  letter-spacing: normal !important;
+}
+[data-cds-feedback] [data-cds-title] {
+  font: 700 21px/30px var(--cds-display, "Saira Condensed"), sans-serif !important;
+  color: var(--cds-ink) !important;
+  padding-right: 30px !important;
+}
+[data-cds-feedback] [data-cds-message] {
+  margin: 10px 0 12px !important;
+  font: 500 14px/20px var(--cds-body, Saira), sans-serif !important;
+  color: #f4f3ff !important;
+}
+[data-cds-feedback] [data-cds-row] {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 60px !important;
+  gap: 6px !important;
+}
+[data-cds-feedback] :is([data-cds-copy], [data-cds-address], [data-cds-close]) {
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  height: 34px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  letter-spacing: normal !important;
+  box-shadow: none !important;
+  text-transform: none !important;
+}
+[data-cds-feedback] [data-cds-address] {
+  font: 500 13px/18px var(--cds-mono, "IBM Plex Mono"), monospace !important;
+  text-align: left !important;
+  background: #090914 !important;
+  color: #f4f3ff !important;
+  border: 1px solid #403c59 !important;
+  padding: 0 7px !important;
+  user-select: text !important;
+}
+[data-cds-feedback] :is([data-cds-copy], [data-cds-close]) {
+  display: grid !important;
+  place-items: center !important;
+  cursor: pointer !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  font: 500 14px/20px var(--cds-body, Saira), sans-serif !important;
+  color: var(--cds-ink) !important;
+  background: var(--cds-fill) !important;
+  border: 1px solid var(--cds-stroke) !important;
+}
+[data-cds-feedback] [data-cds-close] {
+  position: absolute !important;
+  inset: 11px 11px auto auto !important;
+  width: 30px !important;
+  height: 30px !important;
+  background: transparent !important;
+  color: #cecae2 !important;
+  font-size: 20px !important;
+  border: none !important;
+}
+[data-cds-feedback] :is([data-cds-copy], [data-cds-close]):hover {
+  background: var(--cds-hover) !important;
+  color: white !important;
+}
+[data-cds-feedback] :focus-visible { outline: 2px solid #63ebff !important; }
+[data-cds-feedback] [data-cds-note] {
+  margin-top: 12px !important;
+  color: #c1bfd8 !important;
+  font: 500 12px/18px var(--cds-body, Saira), sans-serif !important;
+}
+@container (max-width: 205px) {
+  [data-cds-feedback] [data-cds-row] { grid-template-columns: minmax(0, 1fr) !important; }
+}
+@container (max-width: 219px) {
+  [data-cds-feedback] [data-cds-note] { min-height: 72px !important; }
+}

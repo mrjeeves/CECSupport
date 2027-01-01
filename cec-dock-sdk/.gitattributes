@@ -1,0 +1,4 @@
+# Preserve exact SDK inputs across Windows and Linux checkouts.
+* -text whitespace=cr-at-eol
+*.ico binary
+*.woff2 binary
