@@ -61,11 +61,21 @@ int wmain(int argc,wchar_t** argv){
     }else{
         if(is(L"newer"))other=WORKSPACE_GENERATION+1;
         if(is(L"conflict"))other=WORKSPACE_GENERATION;
-        const bool expect=is(L"hold")||is(L"current");
+        const bool legacy=is(L"legacy-companions");
+        const bool expect=is(L"hold")||is(L"current")||legacy;
         const int height=CecDockFooterHeightAtDpi(96);
         const bool loaded=GetModuleHandleW(L"CECWorkspace.dll")!=nullptr;
         if(height!=(expect?38:0)||loaded!=expect)return 12;
-                if(expect){
+        if(legacy){
+            // The earlier workspace holds the session. Its ordinary APIs
+            // remain usable while both optional entry points are absent.
+            auto image=GetModuleHandleW(L"CECWorkspace.dll");
+            if(GetProcAddress(image,"CecMarketplaceInGroup")||
+               GetProcAddress(image,"CecMarketplaceOpenInstalled")||
+               CecMarketplaceInGroup(nullptr,5)!=-1||
+               CecMarketplaceOpenInstalled(nullptr,5))return 16;
+        }
+        if(expect){
             wchar_t path[32768]{},component[40]{};
             const wchar_t* selected=argc>4?argv[4]:proof;
             swprintf_s(component,L"\\Dock-%.24s\\",selected+12);

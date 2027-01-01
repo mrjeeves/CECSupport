@@ -21,6 +21,7 @@ The optional tests use hidden Windows fixtures. Run them in an interactive Windo
 New-Item -ItemType Directory -Force work | Out-Null
 node marketplace/generate.cjs --check
 node test/workspace-hosts.cjs
+node test/workspace-session.cjs
 node --test test/catalog.cjs test/marketplace.cjs
 ```
 
@@ -31,6 +32,21 @@ The host that owns an offer publishes its stage and a one-use action token on it
 An installed shortcut can show an offer from a running standalone owner. An installation alone cannot supply an offer. A queued or busy owner shows progress and leaves the actionable count. The batch button appears in the drawer and expanded sidebar when at least two distinct apps can act. Changing the offer, moving its owner to another group or closing it invalidates a pending click. Consent, channel choice and restart checks stay with the owning app.
 
 Run `ctest --test-dir build -C Release -R "tray-(shared-updates|update-all)" --output-on-failure` for the focused regression tests. They use inert callbacks and hidden windows.
+
+## Opening an installed companion
+
+A registered host can use two optional connector exports after `CecDockAttach` and `CecMarketplaceAttach`. Call them on the UI thread that owns the attached main window. Pass a numeric ID from the [compiled registry](CECProducts.inc). A catalog listing alone cannot authorize a launch.
+
+| Call | Result |
+| --- | --- |
+| `int WINAPI CecMarketplaceInGroup(HWND root, DWORD productId)` | Returns 1 for a live group member, 0 for an absent member, and −1 when the query is unavailable or the ID is unknown. It does not report installation status. |
+| `BOOL WINAPI CecMarketplaceOpenInstalled(HWND root, DWORD productId)` | Returns true if CDS accepted the selection or launch request. A new process may still fail to join. |
+
+Use the open call only in response to an explicit user action in the foreground app. For example, Studio can ask CDS to select Sound using product ID 5. A live peer follows the drawer's switching path. An installed app that is closed uses the same fixed executable path, startup claim and timeout cleanup as a drawer click. The call refuses a missing product, self-selection, an inactive host or a conflicting operation. It cannot initiate setup, approve an update, pass profile data or operate another app's controls.
+
+When an export is absent, the connector returns false for opening and −1 for membership. Hosts loading symbols dynamically should handle a missing symbol the same way. Keep the current surface available and show the path through **Applications** if navigation fails.
+
+Run `ctest --test-dir build -C Release -R tray-companions --output-on-failure` for the hidden navigation tests. The [session fixture](test/workspace-session.cjs) also checks older workspaces with temporary test keys, using an isolated build and simulated registrations.
 
 ## Review guide
 

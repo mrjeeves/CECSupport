@@ -451,32 +451,54 @@ struct Tray final:LocalTray {
         if((!open&&!afterSetup)||!canSelect(i)||dock.covered()||dock.slot.id)return;
         if(i==opening)return;
         if(!afterSetup&&!dock.hiddenTest){refresh();if(!canSelect(i))return;}
+        selectInstalled(i);
+    }
+    // A host click must not imitate an install or open the drawer. The timer
+    // for a cold launch still needs its hidden child, even on the first click.
+    bool openInstalled(int i){
+        const auto root=dock.root;
+        if(i<0||i>=count||products[i].id==dock.appId||dock.reserved(products[i].id)||
+           dock.covered()||dock.slot.id||dock.handoff||dock.closeRequested||dock.restoring||
+           dock.moving||dock.pressed||dock.changing||dock.resumeOwner||get(root,request)||
+           get(root,parked)||get(root,dismissing)||
+           get(root,tearing)||get(root,updating)>=verifying||!IsWindowEnabled(root)||IsIconic(root)||
+           open||down||sorting||active>=0||pendingSetup>=0||opening>=0)return false;
+        if(!dock.hiddenTest&&(!IsWindowVisible(root)||GetForegroundWindow()!=root))return false;
+        // A hidden fixture supplies its own inventory for cold launches.
+        if(!dock.hiddenTest||live(i))refresh();
+        if(!canSelect(i)||closing(products[i].id)||!ensurePanel())return false;
+        return selectInstalled(i);
+    }
+    // True means a navigation request was accepted. A new process may still
+    // fail to join. Use the existing timeout, invitation and placement cleanup.
+    bool selectInstalled(int i){
         if(opening>=0)stopOpening(true);
         attention=-1;launchError.clear();
-        if(products[i].id==dock.appId){if(open)toggle();return;}
+        if(products[i].id==dock.appId){if(open)toggle();return false;}
         if(closing(products[i].id)){
             attention=i;
             launchError=L"Check "+wstring(products[i].title)+L"’s dialog.";
             InvalidateRect(panel,nullptr,FALSE);
-            return;
+            return false;
         }
-        if(!SetTimer(panel,3,150,nullptr)){launchError=L"Could not open. Try again.";return;}
+        if(!SetTimer(panel,3,150,nullptr)){launchError=L"Could not open. Try again.";return false;}
         opening=i;deadline=GetTickCount64()+30000;
         bool present=false;
-        if(switchTo(i,&present)||get(dock.root,invited))return;
+        if(switchTo(i,&present)||get(dock.root,invited))return true;
         if(present){
             // A disabled, minimized or parked peer in another group owns
             // its product already. Do not start an undockable second copy.
             stopOpening();attention=i;
             launchError=L"Check the other window.";
             InvalidateRect(panel,nullptr,FALSE);
-            return;
+            return false;
         }
         preparePlacement(i);
         if(!dock.hiddenTest&&!starting(i)&&!launchInstalled(i)){
             stopOpening(true);launchError=L"Could not open. Try again.";
         }
         InvalidateRect(panel,nullptr,FALSE);
+        return opening==i;
     }
     bool launchInstalled(int i){
         const auto& p=products[i];
@@ -1103,4 +1125,31 @@ extern "C" __declspec(dllexport) BOOL WINAPI CecMarketplaceAttach(HWND root){
         d->tray=std::move(tray);d->frontHandle();d->tray->openGroup();return TRUE;
     }
     return FALSE;
+}
+
+// Local UI-thread calls only. Resolve a compiled product, never a catalog row,
+// executable path, HWND from a peer, or arbitrary application command.
+namespace cec::market {
+static Tray* companionTray(HWND root,DWORD id,int& index){
+    if(!root||!id||GetWindowThreadProcessId(root,nullptr)!=GetCurrentThreadId())return nullptr;
+    auto d=attachedDock(root);
+    if(!d||d->removed||!d->tray||d->root!=root)return nullptr;
+    for(int i=0;i<count;++i)if(products[i].id==id){
+        index=i;
+        return static_cast<Tray*>(d->tray.get());
+    }
+    return nullptr;
+}
+}
+extern "C" __declspec(dllexport) int WINAPI CecMarketplaceInGroup(HWND root,DWORD id){
+    int i=-1;
+    auto t=cec::market::companionTray(root,id,i);
+    if(!t)return -1;
+    auto peer=t->live(i);
+    return peer&&t->dock.same(peer)&&cec::get(peer,cec::identity)==id?1:0;
+}
+extern "C" __declspec(dllexport) BOOL WINAPI CecMarketplaceOpenInstalled(HWND root,DWORD id){
+    int i=-1;
+    auto t=cec::market::companionTray(root,id,i);
+    return t&&t->openInstalled(i);
 }
