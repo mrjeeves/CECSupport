@@ -98,8 +98,8 @@ technician.
 
 ## Hybrid post-quantum key exchange
 
-This branch uses [AllMyStuff v0.6.30](https://github.com/mrjeeves/AllMyStuff/tree/v0.6.30)
-and [MyOwnMesh v0.4.14](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.14).
+This branch uses [AllMyStuff v0.6.33](https://github.com/mrjeeves/AllMyStuff/tree/v0.6.33)
+and [MyOwnMesh v0.4.15](https://github.com/mrjeeves/MyOwnMesh/tree/v0.4.15).
 On compatible desktop connections, MyOwnMesh combines X25519 and ML-KEM-768
 in a TLS 1.3 handshake on the ordered WebRTC data channel. This helps protect
 support messages against someone recording encrypted traffic now and trying
@@ -111,7 +111,7 @@ build requests. Both endpoints need compatible runtimes. The version alone
 cannot confirm which handshake a particular connection used.
 
 Older peers can still connect using classical key exchange. Screen video
-and audio use separate encryption. The [handshake](https://github.com/mrjeeves/MyOwnMesh/blob/v0.4.14/crates/myownmesh-protocol/src/hybrid.rs)
+and audio use separate encryption. The [handshake](https://github.com/mrjeeves/MyOwnMesh/blob/v0.4.15/crates/myownmesh-protocol/src/hybrid.rs)
 doesn't change support approvals or what a technician can access.
 
 ## How it's built (reuse, don't clobber)
