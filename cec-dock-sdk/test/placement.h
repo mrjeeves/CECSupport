@@ -250,6 +250,15 @@ static int exercisePlacement(int hosts,bool combined){
             auto other=visible;
             selected=(selected+1)%hosts;
             visible=apps[selected];
+            // Some hosts show a parked window before asking the group to
+            // switch. Force a visible, unaligned peer behind the outgoing
+            // frame so this case does not depend on Windows message timing.
+            if(!combined&&hosts==2&&round==0&&i==0){
+                CHECK(get(visible->root,parked));
+                CHECK(SetWindowPos(visible->root,other->root,80,80,740,510,
+                    SWP_SHOWWINDOW|SWP_NOACTIVATE|SWP_NOOWNERZORDER));
+                CHECK(IsWindowVisible(visible->root)&&!IsZoomed(visible->root));
+            }
             SwitchTrace trace{visible->root,other->root,large};
             CHECK(SetWindowSubclass(trace.incoming,SwitchTrace::observe,909,reinterpret_cast<DWORD_PTR>(&trace)));
             other->choose(visible->root,false);pump();
