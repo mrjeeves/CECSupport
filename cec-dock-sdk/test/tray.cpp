@@ -234,6 +234,7 @@ static int queueCases(){
 }
 #include "update-all.h"
 #include "shared-updates.h"
+#include "companions.h"
 // A parked process may have last polled before a different set of apps
 // was installed. Observe its state immediately, before pumping any timers.
 static int inventoryCases(){
@@ -291,6 +292,7 @@ static int inventoryCases(){
 }
 int main(int argc,char** argv){
     CHECK(!checkMetrics());
+    if(argc==2&&std::string(argv[1])=="--companions")return companionsTest();
     if(argc==2&&std::string(argv[1])=="--inventory")return inventoryCases();
     if(argc==2&&std::string(argv[1])=="--shared-updates")return sharedUpdates();
     if(argc==2&&std::string(argv[1])=="--update-all")return updateAllCases();
@@ -305,6 +307,7 @@ int main(int argc,char** argv){
     if(argc==2&&std::string(argv[1])=="--overlap")return overlapRestarts(false);
     if(argc==2&&std::string(argv[1])=="--sequential")return overlapRestarts(true);
     CHECK(!inputRegression());
+    CHECK(!companionsTest());
     CHECK(!drawerLaunch());
     CHECK(!wcscmp(style::productBadge(1),L"Alpha")&&!wcscmp(style::productBadge(2),L"Beta"));
     CHECK(!wcscmp(style::productBadge(5),L"Alpha")&&!wcscmp(style::productBadge(7),L"Alpha"));

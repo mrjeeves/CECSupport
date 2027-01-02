@@ -215,4 +215,5 @@ FORWARD(void,CecDockBindOffer,(HWND h,Offer callback),(h,callback),void())
 FORWARD(int,CecDockHeaderHeight,(int w,int h),(w,h),0)
 FORWARD(int,CecDockHeaderHeightAtDpi,(int w,int h,UINT dpi),(w,h,dpi),0)
 FORWARD(int,CecDockFooterHeightAtDpi,(UINT dpi),(dpi),0)
-
+FORWARD(BOOL,CecMarketplaceOpenInstalled,(HWND h,DWORD id),(h,id),FALSE)
+FORWARD(int,CecMarketplaceInGroup,(HWND h,DWORD id),(h,id),-1)
